@@ -1,4 +1,4 @@
-module github.com/paulpham157/grokbuildpack
+module github.com/paulpham157/bgb
 
 go 1.27.4
 

@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/paulpham157/grokbuildpack/internal/pack"
-	"github.com/paulpham157/grokbuildpack/internal/profile"
+	"github.com/paulpham157/bgb/internal/pack"
+	"github.com/paulpham157/bgb/internal/profile"
 )
 
 func main() {

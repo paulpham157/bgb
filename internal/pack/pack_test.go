@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/paulpham157/grokbuildpack/internal/profile"
+	"github.com/paulpham157/bgb/internal/profile"
 )
 
 func TestBackupRestoreRoundTrip(t *testing.T) {

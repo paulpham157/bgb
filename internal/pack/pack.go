@@ -13,8 +13,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/paulpham157/grokbuildpack/internal/fsutil"
-	"github.com/paulpham157/grokbuildpack/internal/profile"
+	"github.com/paulpham157/bgb/internal/fsutil"
+	"github.com/paulpham157/bgb/internal/profile"
 )
 
 const Version = "0.2.0"

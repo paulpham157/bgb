@@ -1,16 +1,21 @@
-# bgb (grokbuildpack)
+# bgb
 
 CLI backup/restore config cho hai home: `~/.grok` (Grok Build) và `~/.cursor` (Cursor legacy).
 
-Binary: **`bgb`**.
+Binary: **`bgb`**. Repo: https://github.com/paulpham157/bgb
 
 CLI riêng (`grok`, `grok-build`, `cursor-agent`, `agent`) không phải thư mục config và không nằm trong scope tool này.
 
-## Build / cài
+## Cài
 
 ```bash
+# từ release (khuyến nghị)
+# tải asset phù hợp từ https://github.com/paulpham157/bgb/releases
+
+go install github.com/paulpham157/bgb/cmd/bgb@latest
+
 make build          # → bin/bgb
-make install        # → ~/.local/bin/bgb  (gỡ binary cũ grokbuildpack nếu có)
+make install        # → ~/.local/bin/bgb
 make test
 ```
 

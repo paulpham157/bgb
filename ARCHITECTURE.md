@@ -1,6 +1,6 @@
 # bgb architecture
 
-Binary name: `bgb` (Go module/repo still `grokbuildpack`).
+Binary name: `bgb`. Module/repo: `github.com/paulpham157/bgb`.
 
 ## Why
 
