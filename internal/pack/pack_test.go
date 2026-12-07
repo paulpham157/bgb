@@ -303,3 +303,47 @@ func bakStampOf(t *testing.T, path string) string {
 	}
 	return base[i+len(".bak-"):]
 }
+
+func TestBackupPreservesSkillDirSymlink(t *testing.T) {
+	home := t.TempDir()
+	dest := t.TempDir()
+	target := t.TempDir()
+	_ = os.WriteFile(filepath.Join(target, "SKILL.md"), []byte("skill\n"), 0o644)
+
+	agents := filepath.Join(home, ".agents")
+	_ = os.MkdirAll(filepath.Join(agents, "skills"), 0o755)
+	_ = os.WriteFile(filepath.Join(agents, "mcp.json"), []byte("{}\n"), 0o644)
+	if err := os.Symlink(target, filepath.Join(agents, "skills", "architect")); err != nil {
+		t.Fatal(err)
+	}
+
+	reg, err := profile.LoadDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	profiles, err := reg.Resolve(profile.ResolveOptions{
+		Profiles: []profile.ProfileID{"agents"},
+		Home:     home,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	archive, err := Backup(profiles, BackupOptions{DestDir: dest, Home: home})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	home2 := t.TempDir()
+	if _, err := Restore(archive, profiles, RestoreOptions{Home: home2}); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(home2, ".agents", "skills", "architect")
+	got, err := os.Readlink(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != target {
+		t.Fatalf("symlink target: got %q want %q", got, target)
+	}
+}

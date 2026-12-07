@@ -14,7 +14,7 @@ import (
 	"github.com/paulpham157/grokbuildpack/internal/profile"
 )
 
-const Version = "0.1.1"
+const Version = "0.1.2"
 
 // timeNow is the clock for restore bak stamps. Tests pin it to force a name collision.
 var timeNow = time.Now
@@ -211,8 +211,8 @@ func copyIncluded(srcRoot, destRoot string, includes []string) error {
 		if rel == "." {
 			return nil
 		}
+		// Real directories are walked; symlink-to-dir is a leaf entry (WalkDir does not follow).
 		if d.IsDir() {
-			// Continue walking; files decide inclusion.
 			return nil
 		}
 		if !fsutil.MatchInclude(rel, includes) {
@@ -222,8 +222,20 @@ func copyIncluded(srcRoot, destRoot string, includes []string) error {
 		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 			return err
 		}
-		return copyFile(path, dest)
+		return copyPath(path, dest, d.Type())
 	})
+}
+
+func copyPath(src, dest string, mode os.FileMode) error {
+	if mode&os.ModeSymlink != 0 {
+		target, err := os.Readlink(src)
+		if err != nil {
+			return err
+		}
+		_ = os.Remove(dest)
+		return os.Symlink(target, dest)
+	}
+	return copyFile(src, dest)
 }
 
 func copyFile(src, dest string) error {
@@ -235,6 +247,9 @@ func copyFile(src, dest string) error {
 	st, err := in.Stat()
 	if err != nil {
 		return err
+	}
+	if st.IsDir() {
+		return fmt.Errorf("refusing to copy directory as file: %s", src)
 	}
 	out, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, st.Mode().Perm())
 	if err != nil {
@@ -265,7 +280,14 @@ func writeTarGz(archivePath, parent, name string) error {
 		if err != nil {
 			return err
 		}
-		hdr, err := tar.FileInfoHeader(info, "")
+		link := ""
+		if info.Mode()&os.ModeSymlink != 0 {
+			link, err = os.Readlink(path)
+			if err != nil {
+				return err
+			}
+		}
+		hdr, err := tar.FileInfoHeader(info, link)
 		if err != nil {
 			return err
 		}
@@ -273,7 +295,7 @@ func writeTarGz(archivePath, parent, name string) error {
 		if err := tw.WriteHeader(hdr); err != nil {
 			return err
 		}
-		if info.IsDir() {
+		if info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 			return nil
 		}
 		rf, err := os.Open(path)
@@ -342,6 +364,14 @@ func extractTarGz(archive, dest string) error {
 		switch hdr.Typeflag {
 		case tar.TypeDir:
 			if err := os.MkdirAll(target, 0o755); err != nil {
+				return err
+			}
+		case tar.TypeSymlink:
+			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+				return err
+			}
+			_ = os.Remove(target)
+			if err := os.Symlink(hdr.Linkname, target); err != nil {
 				return err
 			}
 		case tar.TypeReg:
