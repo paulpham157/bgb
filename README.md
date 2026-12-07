@@ -1,16 +1,16 @@
-# grokbuildpack
+# bgb (grokbuildpack)
 
 CLI backup/restore config cho hai home: `~/.grok` (Grok Build) và `~/.cursor` (Cursor legacy).
 
-Binary: **`grokbuildpack`**.
+Binary: **`bgb`**.
 
 CLI riêng (`grok`, `grok-build`, `cursor-agent`, `agent`) không phải thư mục config và không nằm trong scope tool này.
 
 ## Build / cài
 
 ```bash
-make build          # → bin/grokbuildpack
-make install        # → ~/.local/bin/grokbuildpack
+make build          # → bin/bgb
+make install        # → ~/.local/bin/bgb  (gỡ binary cũ grokbuildpack nếu có)
 make test
 ```
 
@@ -19,15 +19,17 @@ Yêu cầu: Go 1.22+.
 ## Lệnh
 
 ```bash
-grokbuildpack backup
-grokbuildpack backup --profile cursor
-grokbuildpack backup --preset all-agent-homes --dest ~/Backups
-grokbuildpack backup --preserve-symlinks
-grokbuildpack restore ~/Backups/grokbuildpack-YYYYMMDD-HHMMSS.tar.gz
-grokbuildpack restore ~/Backups/grokbuildpack-YYYYMMDD-HHMMSS.tar.gz --no-bak
-grokbuildpack profiles list
-grokbuildpack version
+bgb backup
+bgb backup --profile cursor
+bgb backup --preset all-agent-homes --dest ~/Backups
+bgb backup --preserve-symlinks
+bgb restore ~/Backups/grokbuildpack-YYYYMMDD-HHMMSS.tar.gz
+bgb restore ~/Backups/grokbuildpack-YYYYMMDD-HHMMSS.tar.gz --no-bak
+bgb profiles list
+bgb version
 ```
+
+Tên file archive vẫn là `grokbuildpack-<stamp>.tar.gz` (tương thích bản cũ).
 
 `backup` mặc định (`auto`): có `~/.grok/config.toml` → `grok-build`; không thì `~/.cursor/mcp.json` → `cursor`; không thì `grok-build`.
 
@@ -56,7 +58,7 @@ Preset: `legacy-cursor` (`cursor`), `all-agent-homes` (`grok-build` + `cursor`),
 
 **Có:** file config đã liệt kê trong profile (toml/json, hooks, skills, rules, …).
 
-Symlink được bung thành file thật trong archive. Symlink thư mục được bung thành cây file. Restore đọc được nội dung dù target gốc đã mất. Symlink gãy bị bỏ qua. `grokbuildpack` in một dòng `warning:` ra stderr và backup vẫn xong.
+Symlink được bung thành file thật trong archive. Symlink thư mục được bung thành cây file. Restore đọc được nội dung dù target gốc đã mất. Symlink gãy bị bỏ qua. `bgb` in một dòng `warning:` ra stderr và backup vẫn xong.
 
 `--preserve-symlinks` giữ nguyên đường dẫn symlink, không chép nội dung.
 
@@ -66,7 +68,7 @@ v1 **không** tự `grok plugin install`. Tên plugin vẫn nằm trong `config.
 
 ## Script bash cũ
 
-`backup-config.sh` / `restore-config.sh` vẫn chạy cho `~/.grok`. Hướng mới là `grokbuildpack`.
+`backup-config.sh` / `restore-config.sh` vẫn chạy cho `~/.grok`. Hướng mới là `bgb`.
 
 ## Secrets
 

@@ -44,13 +44,13 @@ func run(args []string) error {
 }
 
 func printUsage() {
-	fmt.Fprintf(os.Stderr, `grokbuildpack — backup/restore Grok Build & Cursor agent config (~/.grok, ~/.cursor)
+	fmt.Fprintf(os.Stderr, `bgb — backup/restore Grok Build & Cursor agent config (~/.grok, ~/.cursor)
 
 Usage:
-  grokbuildpack backup [--profile ID]... [--preset ID] [--dest DIR] [--keep-dir] [--preserve-symlinks] [--registry FILE]
-  grokbuildpack restore <archive-or-dir> [--profile ID]... [--preset ID] [--no-bak] [--registry FILE]
-  grokbuildpack profiles list [--registry FILE]
-  grokbuildpack version
+  bgb backup [--profile ID]... [--preset ID] [--dest DIR] [--keep-dir] [--preserve-symlinks] [--registry FILE]
+  bgb restore <archive-or-dir> [--profile ID]... [--preset ID] [--no-bak] [--registry FILE]
+  bgb profiles list [--registry FILE]
+  bgb version
 
 Profiles: grok-build (~/.grok), cursor (~/.cursor)
 Presets:  auto, legacy-cursor, all-agent-homes (grok-build + cursor)
@@ -61,7 +61,7 @@ Defaults:
   restore without --profile/--preset → profiles listed in the archive MANIFEST.json
   restore renames each existing root to <name>.bak-<stamp> first; --no-bak overlays in place
 
-Run "grokbuildpack backup -h" or "grokbuildpack restore -h" for flag details.
+Run "bgb backup -h" or "bgb restore -h" for flag details.
 `)
 }
 
@@ -169,7 +169,7 @@ func cmdRestore(args []string) error {
 	case src == "" && len(rest) == 1:
 		src = rest[0]
 	default:
-		return fmt.Errorf("usage: grokbuildpack restore <archive-or-dir> [flags]")
+		return fmt.Errorf("usage: bgb restore <archive-or-dir> [flags]")
 	}
 
 	if !filepath.IsAbs(src) {
@@ -258,7 +258,7 @@ func profilesFromIDs(reg profile.Registry, ids []string) ([]profile.Profile, []s
 
 func cmdProfiles(args []string) error {
 	if len(args) == 0 || args[0] != "list" {
-		return fmt.Errorf("usage: grokbuildpack profiles list")
+		return fmt.Errorf("usage: bgb profiles list")
 	}
 	fs := flag.NewFlagSet("profiles-list", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
