@@ -38,7 +38,7 @@ Preset: `auto`, `legacy-cursor`, `all-agent-homes`.
 
 Token nằm sẵn trong `mcp.json` / `config.toml` sẽ vào archive.
 
-Chi tiết kiến trúc: [ARCHITECTURE.md](ARCHITECTURE.md). Script bash cũ `backup-config.sh` / `restore-config.sh` vẫn dùng được cho `~/.grok`.
+Chi tiết kiến trúc: [ARCHITECTURE.md](ARCHITECTURE.md). Script bash cũ `backup-config.sh` / `restore-config.sh` vẫn dùng được cho `~/.grok` (mặc định ghi vào `~/.bgb/tmp`).
 
 ---
 
