@@ -1,3 +1,4 @@
+// Package fsutil provides path helpers and include-glob matching for bgb.
 package fsutil
 
 import (

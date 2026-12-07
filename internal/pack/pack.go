@@ -1,3 +1,8 @@
+// Package pack implements backup and restore of agent config homes.
+//
+// Backup writes a stamped tar.gz under WorkDir.Tmp by default (~/.bgb/tmp).
+// Restore overlays archive paths onto live roots and, unless disabled, copies
+// each existing root into WorkDir.Bak (~/.bgb/bak) first.
 package pack
 
 import (
@@ -17,7 +22,7 @@ import (
 	"github.com/paulpham157/bgb/internal/profile"
 )
 
-const Version = "0.2.0"
+const Version = "0.2.1"
 
 // timeNow is the clock for restore bak stamps. Tests pin it to force a name collision.
 var timeNow = time.Now

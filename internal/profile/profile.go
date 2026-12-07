@@ -1,3 +1,5 @@
+// Package profile loads the embedded registry of agent homes and presets
+// (grok-build, cursor, auto, all-agent-homes) used by bgb backup and restore.
 package profile
 
 import (

@@ -1,18 +1,28 @@
 # bgb
 
-Backup / restore config cho `~/.grok` và `~/.cursor`.
+<p align="center">
+  <img src="assets/bgb-logo.jpg" alt="bgb logo" width="128" height="128">
+</p>
 
-## Cài (không cần Go)
+**bgb** = **b**ackup **g**rok **b**uild.
+
+Share Grok Build (and Cursor) agent config across your own machines, or hand skills and workflows to friends and coworkers, without packaging anything into the Cursor or X marketplaces.
+
+Backup packs the config you already keep under `~/.grok` / `~/.cursor` into a portable archive. Restore overlays that archive onto another machine. Tokens that already live in `mcp.json` / `config.toml` travel with the archive, so treat shares like secrets.
+
+License: [MIT](LICENSE). Docs on [pkg.go.dev](https://pkg.go.dev/github.com/paulpham157/bgb).
+
+## Install (no Go required)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/paulpham157/bgb/main/install.sh | bash
 ```
 
-Cài vào `~/.local/bin/bgb`. Nếu lệnh chưa thấy, thêm `export PATH="$HOME/.local/bin:$PATH"`.
+Installs to `~/.local/bin/bgb`. If the command is missing, add `export PATH="$HOME/.local/bin:$PATH"`.
 
-macOS / Linux (amd64, arm64). Windows: tải `.exe` từ [Releases](https://github.com/paulpham157/bgb/releases).
+macOS / Linux (amd64, arm64). Windows: download the `.exe` from [Releases](https://github.com/paulpham157/bgb/releases).
 
-## Dùng nhanh
+## Quick use
 
 ```bash
 bgb backup
@@ -22,29 +32,27 @@ bgb profiles list
 bgb version
 ```
 
-- **backup** mặc định: `auto` (`~/.grok` nếu có `config.toml`, không thì `~/.cursor`). Archive ghi vào `~/.bgb/tmp`. Đổi thư mục bằng `--dest`. Symlink được bung thành file thật (`--preserve-symlinks` để giữ link).
-- **restore** không flag: theo `MANIFEST.json` trong archive. Root đang có được copy vào `~/.bgb/bak/<tên>.bak-<stamp>`. bgb ghi đè đúng các path trong profile. File ngoài profile (binary, sessions, auth) giữ nguyên. `--no-bak` bỏ bước copy. Truyền đúng đường dẫn nếu archive cũ vẫn nằm trong `~/Backups`. bgb không chuyển các archive đó.
-- Tên archive vẫn `grokbuildpack-<stamp>.tar.gz` (tương thích bản cũ).
+- **backup** default: preset `auto` (`~/.grok` when `config.toml` exists, otherwise `~/.cursor`). Archives land in `~/.bgb/tmp`. Override with `--dest`. Symlink targets are materialized as real files (`--preserve-symlinks` keeps the links).
+- **restore** with no profile flags: uses `MANIFEST.json` in the archive. Existing roots are copied to `~/.bgb/bak/<name>.bak-<stamp>`, then only profile include paths are overlaid. Files outside the profile (binaries, sessions, auth) stay put. `--no-bak` skips the bak copy. Pass an explicit path if an older archive still lives under `~/Backups`; bgb does not migrate those files.
+- Archive name stays `grokbuildpack-<stamp>.tar.gz` (compatible with older packs).
 
 | Profile | Root |
 |---|---|
 | `grok-build` | `~/.grok` |
 | `cursor` | `~/.cursor` |
 
-Preset: `auto`, `legacy-cursor`, `all-agent-homes`.
+Presets: `auto`, `legacy-cursor`, `all-agent-homes`.
 
-**Có:** config/hooks/skills/rules… trong profile.  
-**Không:** sessions, auth, binaries, cache, `installed-plugins/`, `~/.agents`.
+**Included:** config, hooks, skills, rules, and related profile paths.  
+**Excluded:** sessions, auth stores, binaries, caches, `installed-plugins/`, `~/.agents`.
 
-Token nằm sẵn trong `mcp.json` / `config.toml` sẽ vào archive.
-
-Chi tiết kiến trúc: [ARCHITECTURE.md](ARCHITECTURE.md). Script bash cũ `backup-config.sh` / `restore-config.sh` vẫn dùng được cho `~/.grok` (mặc định ghi vào `~/.bgb/tmp`).
+Architecture notes: [ARCHITECTURE.md](ARCHITECTURE.md). Legacy bash helpers `backup-config.sh` / `restore-config.sh` still work for `~/.grok` (default output `~/.bgb/tmp`).
 
 ---
 
 ## Develop
 
-Repo: https://github.com/paulpham157/bgb · cần Go 1.22+.
+Repo: https://github.com/paulpham157/bgb · Go 1.22+.
 
 ```bash
 git clone https://github.com/paulpham157/bgb.git

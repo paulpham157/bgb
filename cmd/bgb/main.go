@@ -1,3 +1,8 @@
+// Command bgb backs up and restores Grok Build and Cursor agent config
+// (~/.grok, ~/.cursor). Use it to sync skills and workflows across your own
+// machines or share them with coworkers without marketplace packaging.
+//
+// Archives default to ~/.bgb/tmp. Restore bak copies land under ~/.bgb/bak.
 package main
 
 import (
