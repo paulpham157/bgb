@@ -44,7 +44,7 @@ func run(args []string) error {
 }
 
 func printUsage() {
-	fmt.Fprintf(os.Stderr, `grokbuildpack — backup/restore Grok Build & Cursor agent config
+	fmt.Fprintf(os.Stderr, `grokbuildpack — backup/restore Grok Build & Cursor agent config (~/.grok, ~/.cursor)
 
 Usage:
   grokbuildpack backup [--profile ID]... [--preset ID] [--dest DIR] [--keep-dir] [--preserve-symlinks] [--registry FILE]
@@ -53,7 +53,15 @@ Usage:
   grokbuildpack version
 
 Profiles: grok-build (~/.grok), cursor (~/.cursor)
-Presets:  auto (default), legacy-cursor, all-agent-homes
+Presets:  auto, legacy-cursor, all-agent-homes (grok-build + cursor)
+
+Defaults:
+  backup without flags → preset auto (prefer ~/.grok, else ~/.cursor)
+  backup copies symlink targets as real files; use --preserve-symlinks to keep links
+  restore without --profile/--preset → profiles listed in the archive MANIFEST.json
+  restore renames each existing root to <name>.bak-<stamp> first; --no-bak overlays in place
+
+Run "grokbuildpack backup -h" or "grokbuildpack restore -h" for flag details.
 `)
 }
 
@@ -66,7 +74,7 @@ type commonFlags struct {
 
 func (c *commonFlags) bind(fs *flag.FlagSet) {
 	fs.Var(&c.profiles, "profile", "profile id (repeatable)")
-	fs.StringVar(&c.preset, "preset", "", "preset id (auto, legacy-cursor, all-agent-homes)")
+	fs.StringVar(&c.preset, "preset", "", "preset id (auto, legacy-cursor, all-agent-homes); empty on restore uses MANIFEST")
 	fs.StringVar(&c.registry, "registry", "", "override profiles JSON path")
 	fs.StringVar(&c.home, "home", "", "override home directory (tests)")
 }
@@ -103,7 +111,7 @@ func cmdBackup(args []string) error {
 	cf.bind(fs)
 	dest := fs.String("dest", "", "backup destination directory (default ~/Backups)")
 	keep := fs.Bool("keep-dir", false, "keep unpacked staging directory")
-	preserveSymlinks := fs.Bool("preserve-symlinks", false, "store symlinks instead of the files they point to")
+	preserveSymlinks := fs.Bool("preserve-symlinks", false, "keep symlinks in the archive (default: copy real file/dir contents)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -142,7 +150,7 @@ func cmdRestore(args []string) error {
 	fs.SetOutput(os.Stderr)
 	var cf commonFlags
 	cf.bind(fs)
-	noBak := fs.Bool("no-bak", false, "write into existing roots; do not rename them to .bak-<stamp>")
+	noBak := fs.Bool("no-bak", false, "overlay into existing roots without renaming them to .bak-<stamp>")
 
 	// Accept: restore <archive> [flags]  OR  restore [flags] <archive>
 	src := ""

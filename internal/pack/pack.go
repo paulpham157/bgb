@@ -17,7 +17,7 @@ import (
 	"github.com/paulpham157/grokbuildpack/internal/profile"
 )
 
-const Version = "0.1.5"
+const Version = "0.1.6"
 
 // timeNow is the clock for restore bak stamps. Tests pin it to force a name collision.
 var timeNow = time.Now
