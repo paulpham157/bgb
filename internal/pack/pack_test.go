@@ -1,6 +1,8 @@
 package pack
 
 import (
+	"archive/tar"
+	"compress/gzip"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -271,8 +273,8 @@ func assertNoBakSiblings(t *testing.T, home string) {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
-		if strings.Contains(e.Name(), ".bak-") {
-			t.Fatalf("unexpected bak sibling %s", e.Name())
+		if strings.Contains(e.Name(), ".bak-") || strings.Contains(e.Name(), ".new-") {
+			t.Fatalf("unexpected sibling %s", e.Name())
 		}
 	}
 }
@@ -302,6 +304,75 @@ func bakStampOf(t *testing.T, path string) string {
 		t.Fatalf("not a bak path: %s", path)
 	}
 	return base[i+len(".bak-"):]
+}
+
+func TestManifestProfilesReadsArchive(t *testing.T) {
+	src := t.TempDir()
+	writeFile(t, filepath.Join(src, ".grok", "config.toml"), "g\n")
+	writeFile(t, filepath.Join(src, ".cursor", "mcp.json"), "{}\n")
+	profiles := mustProfiles(t, "grok-build", "cursor")
+	archive := mustBackup(t, profiles, src)
+
+	ids, err := ManifestProfiles(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 2 || ids[0] != "grok-build" || ids[1] != "cursor" {
+		t.Fatalf("ids: %#v", ids)
+	}
+}
+
+func TestExtractTarGzRejectsPathEscape(t *testing.T) {
+	dir := t.TempDir()
+	archive := filepath.Join(dir, "evil.tar.gz")
+	if err := writeEvilTarGz(archive, "../escape.txt", "pwned\n"); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(dir, "out")
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	err := extractTarGz(archive, dest)
+	if err == nil {
+		t.Fatal("expected path escape error")
+	}
+	assertAbsent(t, filepath.Join(dir, "escape.txt"))
+}
+
+func TestRestoreBuildFailureLeavesLiveRoot(t *testing.T) {
+	home := t.TempDir()
+	writeFile(t, filepath.Join(home, ".grok", "config.toml"), "live\n")
+	writeFile(t, filepath.Join(home, ".grok", "sessions", "keep"), "marker\n")
+
+	// Profile path is a file → copyIncluded fails while building .new-* before bak.
+	src := t.TempDir()
+	writeFile(t, filepath.Join(src, "grok-build"), "not-a-dir\n")
+	profiles := mustProfiles(t, "grok-build")
+	_, err := Restore(src, profiles, RestoreOptions{Home: home})
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	assertFile(t, filepath.Join(home, ".grok", "config.toml"), "live\n")
+	assertFile(t, filepath.Join(home, ".grok", "sessions", "keep"), "marker\n")
+	assertNoBakSiblings(t, home)
+}
+
+func writeEvilTarGz(path, name, body string) error {
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	gz := gzip.NewWriter(f)
+	defer gz.Close()
+	tw := tar.NewWriter(gz)
+	defer tw.Close()
+	hdr := &tar.Header{Name: name, Mode: 0o644, Size: int64(len(body))}
+	if err := tw.WriteHeader(hdr); err != nil {
+		return err
+	}
+	_, err = tw.Write([]byte(body))
+	return err
 }
 
 func TestBackupPreservesSkillDirSymlink(t *testing.T) {

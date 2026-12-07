@@ -21,7 +21,7 @@ auto     detect ~/.grok/config.toml → grok-build, else ~/.cursor/mcp.json → 
 - `grokbuildpack backup [--profile ID]... [--preset ID] [--dest DIR] [--keep-dir]`
 - `grokbuildpack restore <archive-or-dir> [--no-bak] ...`
 
-Restore renames an existing profile root to `<basename>.bak-<stamp>` before copying files into a fresh root. The stamp format is `20060102-150405`, once per call. A sibling name that already exists gets `-2`, then `-3`. A missing root is created and is not renamed. `--no-bak` copies into the existing root.
+Restore without `--profile`/`--preset` uses `MANIFEST.json` profile ids (unknown ids skipped). With bak (default) it builds `<basename>.new-<stamp>`, renames the live root to `<basename>.bak-<stamp>`, then renames the new tree into place so a failed build leaves the live root untouched. `--no-bak` overlays into the existing root. Tar extract rejects path escape outside the unpack directory.
 - `grokbuildpack profiles list`
 - `grokbuildpack version`
 

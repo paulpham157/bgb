@@ -158,15 +158,33 @@ func cmdRestore(args []string) error {
 		return fmt.Errorf("usage: grokbuildpack restore <archive-or-dir> [flags]")
 	}
 
-	_, profiles, err := cf.load()
-	if err != nil {
-		return err
-	}
 	if !filepath.IsAbs(src) {
 		if abs, err := filepath.Abs(src); err == nil {
 			src = abs
 		}
 	}
+
+	reg, profiles, skipped, err := resolveRestoreProfiles(cf)
+	if err != nil {
+		return err
+	}
+	if len(cf.profiles) == 0 && cf.preset == "" {
+		ids, err := pack.ManifestProfiles(src)
+		if err != nil {
+			return err
+		}
+		profiles, skipped, err = profilesFromIDs(reg, ids)
+		if err != nil {
+			return err
+		}
+	}
+	for _, id := range skipped {
+		fmt.Fprintf(os.Stderr, "skip unknown profile %q in archive\n", id)
+	}
+	if len(profiles) == 0 {
+		return fmt.Errorf("no known profiles to restore from archive")
+	}
+
 	baks, err := pack.Restore(src, profiles, pack.RestoreOptions{
 		Home:  cf.home,
 		NoBak: *noBak,
@@ -182,6 +200,46 @@ func cmdRestore(args []string) error {
 	}
 	fmt.Println("note: v1 does not auto-install plugins; reinstall from marketplace if needed")
 	return nil
+}
+
+func resolveRestoreProfiles(cf commonFlags) (profile.Registry, []profile.Profile, []string, error) {
+	var (
+		reg profile.Registry
+		err error
+	)
+	if cf.registry != "" {
+		reg, err = profile.LoadFile(cf.registry)
+	} else {
+		reg, err = profile.LoadDefault()
+	}
+	if err != nil {
+		return reg, nil, nil, err
+	}
+	if len(cf.profiles) == 0 && cf.preset == "" {
+		return reg, nil, nil, nil
+	}
+	_, profiles, err := cf.load()
+	return reg, profiles, nil, err
+}
+
+func profilesFromIDs(reg profile.Registry, ids []string) ([]profile.Profile, []string, error) {
+	out := make([]profile.Profile, 0, len(ids))
+	var skipped []string
+	seen := map[profile.ProfileID]bool{}
+	for _, id := range ids {
+		pid := profile.ProfileID(id)
+		if seen[pid] {
+			continue
+		}
+		p, ok := reg.Profiles[pid]
+		if !ok {
+			skipped = append(skipped, id)
+			continue
+		}
+		seen[pid] = true
+		out = append(out, p)
+	}
+	return out, skipped, nil
 }
 
 func cmdProfiles(args []string) error {

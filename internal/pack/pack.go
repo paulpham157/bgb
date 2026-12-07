@@ -8,13 +8,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/paulpham157/grokbuildpack/internal/fsutil"
 	"github.com/paulpham157/grokbuildpack/internal/profile"
 )
 
-const Version = "0.1.3"
+const Version = "0.1.4"
 
 // timeNow is the clock for restore bak stamps. Tests pin it to force a name collision.
 var timeNow = time.Now
@@ -101,11 +102,50 @@ type RestoreOptions struct {
 	NoBak bool
 }
 
+// ManifestProfiles returns profile ids recorded in the archive MANIFEST.json.
+// If the manifest is missing, it lists immediate subdirectories of the unpacked root
+// (skipping names that look like bak/new siblings is not needed here; only profile dirs).
+func ManifestProfiles(src string) ([]string, error) {
+	dir, cleanup, err := resolveSource(src)
+	if err != nil {
+		return nil, err
+	}
+	if cleanup != nil {
+		defer cleanup()
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "MANIFEST.json"))
+	if err == nil {
+		var man Manifest
+		if err := json.Unmarshal(b, &man); err != nil {
+			return nil, fmt.Errorf("MANIFEST.json: %w", err)
+		}
+		if len(man.Profiles) > 0 {
+			return man.Profiles, nil
+		}
+	} else if !os.IsNotExist(err) {
+		return nil, err
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, e := range entries {
+		if e.IsDir() && e.Name() != "" && !strings.HasPrefix(e.Name(), ".") {
+			ids = append(ids, e.Name())
+		}
+	}
+	if len(ids) == 0 {
+		return nil, fmt.Errorf("archive has no MANIFEST profiles and no profile dirs")
+	}
+	return ids, nil
+}
+
 // Restore unpacks archive or directory into profile roots.
-// When a root path already exists and NoBak is false, Restore renames that
-// directory to a sibling "<base>.bak-<stamp>" before copying. One stamp covers
-// the whole call. A taken sibling name gets "-2", then "-3". bakPaths lists
-// the siblings created. A missing root is not listed.
+// With bak (default): build a sibling "<base>.new-<stamp>", then rename the live
+// root to "<base>.bak-<stamp>", then rename the new tree into place. A failure
+// while building leaves the live root untouched. bakPaths lists bak siblings.
+// --no-bak overlays into the existing root without renaming.
 func Restore(src string, profiles []profile.Profile, opt RestoreOptions) (bakPaths []string, err error) {
 	dir, cleanup, err := resolveSource(src)
 	if err != nil {
@@ -115,10 +155,7 @@ func Restore(src string, profiles []profile.Profile, opt RestoreOptions) (bakPat
 		defer cleanup()
 	}
 
-	var stamp string
-	if !opt.NoBak {
-		stamp = timeNow().Format("20060102-150405")
-	}
+	stamp := timeNow().Format("20060102-150405")
 
 	for _, p := range profiles {
 		srcProf := filepath.Join(dir, string(p.ID))
@@ -135,20 +172,37 @@ func Restore(src string, profiles []profile.Profile, opt RestoreOptions) (bakPat
 			if err != nil {
 				return bakPaths, err
 			}
-			if !opt.NoBak {
-				bak, err := moveRootAside(root, stamp)
-				if err != nil {
-					return bakPaths, fmt.Errorf("bak %s: %w", root, err)
+			if opt.NoBak {
+				if err := os.MkdirAll(root, 0o755); err != nil {
+					return bakPaths, err
 				}
-				if bak != "" {
-					bakPaths = append(bakPaths, bak)
+				if err := copyIncluded(srcProf, root, p.Include); err != nil {
+					return bakPaths, fmt.Errorf("restore %s → %s: %w", p.ID, root, err)
 				}
+				continue
 			}
-			if err := os.MkdirAll(root, 0o755); err != nil {
+
+			staging, err := uniqueSibling(root, "new-"+stamp)
+			if err != nil {
 				return bakPaths, err
 			}
-			if err := copyIncluded(srcProf, root, p.Include); err != nil {
+			if err := os.MkdirAll(staging, 0o755); err != nil {
+				return bakPaths, err
+			}
+			if err := copyIncluded(srcProf, staging, p.Include); err != nil {
+				_ = os.RemoveAll(staging)
 				return bakPaths, fmt.Errorf("restore %s → %s: %w", p.ID, root, err)
+			}
+			bak, err := moveRootAside(root, stamp)
+			if err != nil {
+				_ = os.RemoveAll(staging)
+				return bakPaths, fmt.Errorf("bak %s: %w", root, err)
+			}
+			if bak != "" {
+				bakPaths = append(bakPaths, bak)
+			}
+			if err := os.Rename(staging, root); err != nil {
+				return bakPaths, fmt.Errorf("activate %s: %w (new tree at %s)", root, err, staging)
 			}
 		}
 	}
@@ -164,8 +218,21 @@ func moveRootAside(root, stamp string) (string, error) {
 		}
 		return "", err
 	}
+	dest, err := uniqueSibling(root, "bak-"+stamp)
+	if err != nil {
+		return "", err
+	}
+	if err := os.Rename(root, dest); err != nil {
+		return "", err
+	}
+	return dest, nil
+}
+
+// uniqueSibling returns parent/<base>.<kind> or with -2, -3 suffixes when taken.
+// kind is e.g. "bak-20261207-120000" or "new-20261207-120000".
+func uniqueSibling(root, kind string) (string, error) {
 	dir, base := filepath.Dir(root), filepath.Base(root)
-	prefix := base + ".bak-" + stamp
+	prefix := base + "." + kind
 	for n := 1; n < 10000; n++ {
 		name := prefix
 		if n > 1 {
@@ -175,12 +242,6 @@ func moveRootAside(root, stamp string) (string, error) {
 		if _, err := os.Lstat(dest); err == nil {
 			continue
 		} else if !os.IsNotExist(err) {
-			return "", err
-		}
-		if err := os.Rename(root, dest); err != nil {
-			if _, stErr := os.Lstat(dest); stErr == nil {
-				continue
-			}
 			return "", err
 		}
 		return dest, nil
@@ -352,6 +413,7 @@ func extractTarGz(archive, dest string) error {
 	}
 	defer gz.Close()
 	tr := tar.NewReader(gz)
+	destClean := filepath.Clean(dest)
 	for {
 		hdr, err := tr.Next()
 		if err == io.EOF {
@@ -360,7 +422,10 @@ func extractTarGz(archive, dest string) error {
 		if err != nil {
 			return err
 		}
-		target := filepath.Join(dest, filepath.FromSlash(hdr.Name))
+		target, err := containedPath(destClean, hdr.Name)
+		if err != nil {
+			return err
+		}
 		switch hdr.Typeflag {
 		case tar.TypeDir:
 			if err := os.MkdirAll(target, 0o755); err != nil {
@@ -389,6 +454,19 @@ func extractTarGz(archive, dest string) error {
 			out.Close()
 		}
 	}
+}
+
+// containedPath joins dest with a tar entry name and rejects path escape.
+func containedPath(destClean, name string) (string, error) {
+	if name == "" || strings.HasPrefix(name, "/") || strings.HasPrefix(filepath.FromSlash(name), string(os.PathSeparator)) {
+		return "", fmt.Errorf("refusing absolute tar path %q", name)
+	}
+	target := filepath.Clean(filepath.Join(destClean, filepath.FromSlash(name)))
+	sep := string(os.PathSeparator)
+	if target != destClean && !strings.HasPrefix(target, destClean+sep) {
+		return "", fmt.Errorf("refusing path escape %q", name)
+	}
+	return target, nil
 }
 
 func expand(p, home string) (string, error) {

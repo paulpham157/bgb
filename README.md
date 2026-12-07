@@ -28,17 +28,19 @@ grokbuildpack profiles list
 grokbuildpack version
 ```
 
-Mặc định (`auto`): có `~/.grok/config.toml` → `grok-build`; không thì `~/.cursor/mcp.json` → `cursor`; không thì `grok-build`.
+`backup` mặc định (`auto`): có `~/.grok/config.toml` → `grok-build`; không thì `~/.cursor/mcp.json` → `cursor`; không thì `grok-build`.
+
+`restore` không flag: lấy đúng các profile ghi trong `MANIFEST.json` của archive (bỏ qua id không còn trong registry, ví dụ `agents` cũ).
 
 ## Bak khi restore
 
-Nếu root đã có trên đĩa, `restore` đổi tên cả thư mục đó thành sibling cùng thư mục cha. Tên là `<tên>.bak-<YYYYMMDD-HHMMSS>`. Ví dụ `~/.cursor` thành `~/.cursor.bak-20261207-174000`. Sau bước đổi tên, lệnh tạo root mới và copy file nằm trong profile.
+Mặc định `restore` dựng cây mới ở sibling `<tên>.new-<stamp>`, rồi đổi root đang dùng thành `<tên>.bak-<stamp>`, rồi đưa cây mới vào chỗ root. Nếu bước dựng cây mới lỗi, root đang dùng không bị đụng.
 
-Một lần `restore` dùng một mốc thời gian cho mọi root. Khi tên sibling đã tồn tại, lệnh dùng hậu tố `-2`, rồi `-3`.
+Ví dụ `~/.cursor` → `~/.cursor.bak-20261207-174000`. Một lần `restore` dùng một mốc thời gian. Tên đã chiếm thì thêm `-2`, `-3`.
 
-Root chưa có thì lệnh không tạo bak.
+Root chưa có thì không tạo bak.
 
-`--no-bak` ghi vào root hiện tại. Lệnh không đổi tên thư mục cũ.
+`--no-bak` ghi đè/overlay vào root hiện tại, không đổi tên.
 
 Mỗi đường dẫn bak in ra stdout với tiền tố `bak: `.
 

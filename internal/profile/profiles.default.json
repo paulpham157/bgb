@@ -6,6 +6,7 @@
         "config.toml",
         "trusted_folders.toml",
         "hooks.json",
+        "hooks-paths",
         "mcp.json",
         "AGENTS.md",
         ".cursorrules",
@@ -30,7 +31,8 @@
         "skills/**",
         "rules/**",
         "argv.json",
-        "cli-config.json"
+        "cli-config.json",
+        "skills-lock.json"
       ]
     }
   },
