@@ -22,6 +22,7 @@ Yêu cầu: Go 1.22+.
 grokbuildpack backup
 grokbuildpack backup --profile cursor
 grokbuildpack backup --preset all-agent-homes --dest ~/Backups
+grokbuildpack backup --preserve-symlinks
 grokbuildpack restore ~/Backups/grokbuildpack-YYYYMMDD-HHMMSS.tar.gz
 grokbuildpack restore ~/Backups/grokbuildpack-YYYYMMDD-HHMMSS.tar.gz --no-bak
 grokbuildpack profiles list
@@ -54,6 +55,10 @@ Preset: `legacy-cursor` (`cursor`), `all-agent-homes` (`grok-build` + `cursor`),
 ## Có / không
 
 **Có:** file config đã liệt kê trong profile (toml/json, hooks, skills, rules, …).
+
+Symlink được bung thành file thật trong archive. Symlink thư mục được bung thành cây file. Restore đọc được nội dung dù target gốc đã mất. Symlink gãy bị bỏ qua. `grokbuildpack` in một dòng `warning:` ra stderr và backup vẫn xong.
+
+`--preserve-symlinks` giữ nguyên đường dẫn symlink, không chép nội dung.
 
 **Không:** sessions, auth, binaries, cache, `installed-plugins/` (cài lại từ marketplace). Không backup `~/.agents` (không phải config home).
 

@@ -4,18 +4,20 @@ import (
 	"archive/tar"
 	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/paulpham157/grokbuildpack/internal/fsutil"
 	"github.com/paulpham157/grokbuildpack/internal/profile"
 )
 
-const Version = "0.1.4"
+const Version = "0.1.5"
 
 // timeNow is the clock for restore bak stamps. Tests pin it to force a name collision.
 var timeNow = time.Now
@@ -28,10 +30,20 @@ type Manifest struct {
 	Created  time.Time `json:"created"`
 }
 
+// SymlinkMode selects how backup stores symlinks.
+// The zero value materializes targets as regular files and directories.
+type SymlinkMode string
+
+const (
+	SymlinkMaterialize SymlinkMode = "materialize" // default
+	SymlinkPreserve    SymlinkMode = "preserve"
+)
+
 type BackupOptions struct {
-	DestDir string
-	KeepDir bool
-	Home    string // optional HOME override for ~/ expansion
+	DestDir  string
+	KeepDir  bool
+	Home     string // optional HOME override for ~/ expansion
+	Symlinks SymlinkMode
 }
 
 // Backup packs resolved profiles into destDir/grokbuildpack-<stamp>.tar.gz.
@@ -71,7 +83,7 @@ func Backup(profiles []profile.Profile, opt BackupOptions) (archivePath string, 
 			if err != nil {
 				return "", err
 			}
-			if err := copyIncluded(root, destProf, p.Include); err != nil {
+			if err := copyIncluded(root, destProf, p.Include, opt.Symlinks); err != nil {
 				return "", fmt.Errorf("profile %s root %s: %w", p.ID, root, err)
 			}
 		}
@@ -176,7 +188,7 @@ func Restore(src string, profiles []profile.Profile, opt RestoreOptions) (bakPat
 				if err := os.MkdirAll(root, 0o755); err != nil {
 					return bakPaths, err
 				}
-				if err := copyIncluded(srcProf, root, p.Include); err != nil {
+				if err := copyIncluded(srcProf, root, p.Include, SymlinkPreserve); err != nil {
 					return bakPaths, fmt.Errorf("restore %s → %s: %w", p.ID, root, err)
 				}
 				continue
@@ -189,7 +201,7 @@ func Restore(src string, profiles []profile.Profile, opt RestoreOptions) (bakPat
 			if err := os.MkdirAll(staging, 0o755); err != nil {
 				return bakPaths, err
 			}
-			if err := copyIncluded(srcProf, staging, p.Include); err != nil {
+			if err := copyIncluded(srcProf, staging, p.Include, SymlinkPreserve); err != nil {
 				_ = os.RemoveAll(staging)
 				return bakPaths, fmt.Errorf("restore %s → %s: %w", p.ID, root, err)
 			}
@@ -249,7 +261,7 @@ func uniqueSibling(root, kind string) (string, error) {
 	return "", fmt.Errorf("no free sibling for %s", root)
 }
 
-func copyIncluded(srcRoot, destRoot string, includes []string) error {
+func copyIncluded(srcRoot, destRoot string, includes []string, links SymlinkMode) error {
 	info, err := os.Stat(srcRoot)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -283,20 +295,94 @@ func copyIncluded(srcRoot, destRoot string, includes []string) error {
 		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 			return err
 		}
-		return copyPath(path, dest, d.Type())
+		return copyPath(path, dest, d.Type(), links)
 	})
 }
 
-func copyPath(src, dest string, mode os.FileMode) error {
-	if mode&os.ModeSymlink != 0 {
-		target, err := os.Readlink(src)
+func copyPath(src, dest string, mode os.FileMode, links SymlinkMode) error {
+	if mode&os.ModeSymlink == 0 {
+		return copyFile(src, dest)
+	}
+	if links == SymlinkPreserve {
+		return copySymlink(src, dest)
+	}
+	return materializeSymlink(src, dest)
+}
+
+func copySymlink(src, dest string) error {
+	target, err := os.Readlink(src)
+	if err != nil {
+		return err
+	}
+	_ = os.Remove(dest)
+	return os.Symlink(target, dest)
+}
+
+func materializeSymlink(src, dest string) error {
+	return materializeFollow(src, dest, map[string]struct{}{})
+}
+
+func materializeFollow(src, dest string, stack map[string]struct{}) error {
+	info, err := os.Stat(src)
+	if err != nil {
+		return warnSkipSymlink(err, src)
+	}
+	if !info.IsDir() {
+		return copyFile(src, dest)
+	}
+	real, err := filepath.EvalSymlinks(src)
+	if err != nil {
+		return warnSkipSymlink(err, src)
+	}
+	real = filepath.Clean(real)
+	if _, ok := stack[real]; ok {
+		fmt.Fprintf(os.Stderr, "warning: skip symlink cycle %s\n", src)
+		return nil
+	}
+	stack[real] = struct{}{}
+	defer delete(stack, real)
+
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		return err
+	}
+	return filepath.WalkDir(real, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		_ = os.Remove(dest)
-		return os.Symlink(target, dest)
+		rel, err := filepath.Rel(real, path)
+		if err != nil {
+			return err
+		}
+		if rel == "." {
+			return nil
+		}
+		out := filepath.Join(dest, rel)
+		if d.Type()&os.ModeSymlink != 0 {
+			if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+				return err
+			}
+			return materializeFollow(path, out, stack)
+		}
+		if d.IsDir() {
+			return os.MkdirAll(out, 0o755)
+		}
+		if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+			return err
+		}
+		return copyFile(path, out)
+	})
+}
+
+func warnSkipSymlink(err error, path string) error {
+	if os.IsNotExist(err) {
+		fmt.Fprintf(os.Stderr, "warning: skip broken symlink %s\n", path)
+		return nil
 	}
-	return copyFile(src, dest)
+	if errors.Is(err, syscall.ELOOP) {
+		fmt.Fprintf(os.Stderr, "warning: skip symlink cycle %s\n", path)
+		return nil
+	}
+	return err
 }
 
 func copyFile(src, dest string) error {

@@ -18,7 +18,7 @@ auto     detect ~/.grok/config.toml → grok-build, else ~/.cursor/mcp.json → 
 
 ## Commands
 
-- `grokbuildpack backup [--profile ID]... [--preset ID] [--dest DIR] [--keep-dir]`
+- `grokbuildpack backup [--profile ID]... [--preset ID] [--dest DIR] [--keep-dir] [--preserve-symlinks]`
 - `grokbuildpack restore <archive-or-dir> [--no-bak] ...`
 
 Restore without `--profile`/`--preset` uses `MANIFEST.json` profile ids (unknown ids skipped). With bak (default) it builds `<basename>.new-<stamp>`, renames the live root to `<basename>.bak-<stamp>`, then renames the new tree into place so a failed build leaves the live root untouched. `--no-bak` overlays into the existing root. Tar extract rejects path escape outside the unpack directory.
@@ -26,6 +26,16 @@ Restore without `--profile`/`--preset` uses `MANIFEST.json` profile ids (unknown
 - `grokbuildpack version`
 
 Archive layout: `grokbuildpack-<stamp>/` with per-profile subdirs and `MANIFEST.json`.
+
+## Symlinks
+
+`BackupOptions.Symlinks` has type `SymlinkMode`. The zero value is materialize.
+
+Materialize writes the target's bytes into the stage at the link's relative path. A directory target is walked into real files and directories. Nested links use the same rules. Backup skips a resolved directory path that is already on the walk stack. A broken link is skipped. Backup prints one `warning:` line to stderr and continues. Those paths are regular files or directories in the archive, not symlink entries.
+
+`SymlinkPreserve` is the `--preserve-symlinks` flag. Backup stores the link path with `Readlink` and `os.Symlink`.
+
+Restore copies the archive entries as stored. It does not follow links again.
 
 ## Non-goals (v1)
 

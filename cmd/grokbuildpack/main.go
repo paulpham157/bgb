@@ -47,7 +47,7 @@ func printUsage() {
 	fmt.Fprintf(os.Stderr, `grokbuildpack — backup/restore Grok Build & Cursor agent config
 
 Usage:
-  grokbuildpack backup [--profile ID]... [--preset ID] [--dest DIR] [--keep-dir] [--registry FILE]
+  grokbuildpack backup [--profile ID]... [--preset ID] [--dest DIR] [--keep-dir] [--preserve-symlinks] [--registry FILE]
   grokbuildpack restore <archive-or-dir> [--profile ID]... [--preset ID] [--no-bak] [--registry FILE]
   grokbuildpack profiles list [--registry FILE]
   grokbuildpack version
@@ -103,6 +103,7 @@ func cmdBackup(args []string) error {
 	cf.bind(fs)
 	dest := fs.String("dest", "", "backup destination directory (default ~/Backups)")
 	keep := fs.Bool("keep-dir", false, "keep unpacked staging directory")
+	preserveSymlinks := fs.Bool("preserve-symlinks", false, "store symlinks instead of the files they point to")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -110,10 +111,15 @@ func cmdBackup(args []string) error {
 	if err != nil {
 		return err
 	}
+	var links pack.SymlinkMode
+	if *preserveSymlinks {
+		links = pack.SymlinkPreserve
+	}
 	path, err := pack.Backup(profiles, pack.BackupOptions{
-		DestDir: *dest,
-		KeepDir: *keep,
-		Home:    cf.home,
+		DestDir:  *dest,
+		KeepDir:  *keep,
+		Home:     cf.home,
+		Symlinks: links,
 	})
 	if err != nil {
 		return err

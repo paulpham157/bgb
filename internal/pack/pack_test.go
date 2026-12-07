@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"compress/gzip"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -400,10 +401,15 @@ func TestBackupPreservesSkillDirSymlink(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	archive, err := Backup(profiles, BackupOptions{DestDir: dest, Home: home})
+	archive, err := Backup(profiles, BackupOptions{
+		DestDir:  dest,
+		Home:     home,
+		Symlinks: SymlinkPreserve,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	assertTarKind(t, archive, "/skills/architect", tar.TypeSymlink)
 
 	home2 := t.TempDir()
 	if _, err := Restore(archive, profiles, RestoreOptions{Home: home2}); err != nil {
@@ -417,4 +423,206 @@ func TestBackupPreservesSkillDirSymlink(t *testing.T) {
 	if got != target {
 		t.Fatalf("symlink target: got %q want %q", got, target)
 	}
+}
+
+func TestBackupMaterializesRelativeFileSymlink(t *testing.T) {
+	home := t.TempDir()
+	writeFile(t, filepath.Join(home, ".grok", "hooks", "real.json"), "{\"a\":1}\n")
+	if err := os.Symlink("real.json", filepath.Join(home, ".grok", "hooks", "link.json")); err != nil {
+		t.Fatal(err)
+	}
+
+	profiles := mustProfiles(t, "grok-build")
+	archive := mustBackup(t, profiles, home)
+	assertTarKind(t, archive, "/hooks/link.json", tar.TypeReg)
+	assertNoTarSymlink(t, archive)
+
+	home2 := t.TempDir()
+	if _, err := Restore(archive, profiles, RestoreOptions{Home: home2}); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(home2, ".grok", "hooks", "link.json")
+	assertRegularFile(t, out, "{\"a\":1}\n")
+}
+
+func TestBackupMaterializesExternalDirSymlink(t *testing.T) {
+	home := t.TempDir()
+	external := t.TempDir()
+	writeFile(t, filepath.Join(external, "SKILL.md"), "skill-body\n")
+	writeFile(t, filepath.Join(external, "sub", "real.md"), "real\n")
+	if err := os.Symlink("sub/real.md", filepath.Join(external, "alias.md")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(external, filepath.Join(external, "loop")); err != nil {
+		t.Fatal(err)
+	}
+
+	grok := filepath.Join(home, ".grok")
+	if err := os.MkdirAll(filepath.Join(grok, "skills"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(external, filepath.Join(grok, "skills", "architect")); err != nil {
+		t.Fatal(err)
+	}
+
+	profiles := mustProfiles(t, "grok-build")
+	var archive string
+	stderr := captureStderr(t, func() {
+		archive = mustBackup(t, profiles, home)
+	})
+	if !strings.Contains(stderr, "symlink cycle") || !strings.Contains(stderr, "loop") {
+		t.Fatalf("stderr: %q", stderr)
+	}
+	assertTarKind(t, archive, "/skills/architect/SKILL.md", tar.TypeReg)
+	assertNoTarSymlink(t, archive)
+
+	if err := os.RemoveAll(external); err != nil {
+		t.Fatal(err)
+	}
+	home2 := t.TempDir()
+	if _, err := Restore(archive, profiles, RestoreOptions{Home: home2}); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(home2, ".grok", "skills", "architect")
+	st, err := os.Lstat(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Mode()&os.ModeSymlink != 0 {
+		t.Fatal("restored skill dir is still a symlink")
+	}
+	assertRegularFile(t, filepath.Join(root, "SKILL.md"), "skill-body\n")
+	assertRegularFile(t, filepath.Join(root, "alias.md"), "real\n")
+	assertRegularFile(t, filepath.Join(root, "sub", "real.md"), "real\n")
+	assertAbsent(t, filepath.Join(root, "loop"))
+}
+
+func TestBackupSkipsBrokenSymlink(t *testing.T) {
+	home := t.TempDir()
+	writeFile(t, filepath.Join(home, ".grok", "config.toml"), "x=1\n")
+	hooks := filepath.Join(home, ".grok", "hooks")
+	if err := os.MkdirAll(hooks, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("missing.json", filepath.Join(hooks, "gone.json")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("self.json", filepath.Join(hooks, "self.json")); err != nil {
+		t.Fatal(err)
+	}
+
+	profiles := mustProfiles(t, "grok-build")
+	var archive string
+	stderr := captureStderr(t, func() {
+		archive = mustBackup(t, profiles, home)
+	})
+	if !strings.Contains(stderr, "broken symlink") || !strings.Contains(stderr, "gone.json") {
+		t.Fatalf("stderr: %q", stderr)
+	}
+	if !strings.Contains(stderr, "symlink cycle") || !strings.Contains(stderr, "self.json") {
+		t.Fatalf("stderr: %q", stderr)
+	}
+	assertNoTarSuffix(t, archive, "/hooks/gone.json")
+	assertNoTarSuffix(t, archive, "/hooks/self.json")
+
+	home2 := t.TempDir()
+	if _, err := Restore(archive, profiles, RestoreOptions{Home: home2}); err != nil {
+		t.Fatal(err)
+	}
+	assertFile(t, filepath.Join(home2, ".grok", "config.toml"), "x=1\n")
+	assertAbsent(t, filepath.Join(home2, ".grok", "hooks", "gone.json"))
+	assertAbsent(t, filepath.Join(home2, ".grok", "hooks", "self.json"))
+}
+
+func assertRegularFile(t *testing.T, path, body string) {
+	t.Helper()
+	st, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !st.Mode().IsRegular() {
+		t.Fatalf("%s mode %v", path, st.Mode())
+	}
+	assertFile(t, path, body)
+}
+
+func assertTarKind(t *testing.T, archive, suffix string, kind byte) {
+	t.Helper()
+	h := tarEntry(t, archive, suffix)
+	if h.Typeflag != kind {
+		t.Fatalf("%s type %q want %q", h.Name, h.Typeflag, kind)
+	}
+}
+
+func assertNoTarSymlink(t *testing.T, archive string) {
+	t.Helper()
+	for _, h := range tarHeaders(t, archive) {
+		if h.Typeflag == tar.TypeSymlink {
+			t.Fatalf("symlink entry %s", h.Name)
+		}
+	}
+}
+
+func assertNoTarSuffix(t *testing.T, archive, suffix string) {
+	t.Helper()
+	for _, h := range tarHeaders(t, archive) {
+		if strings.HasSuffix(h.Name, suffix) {
+			t.Fatalf("unexpected tar entry %s", h.Name)
+		}
+	}
+}
+
+func tarEntry(t *testing.T, archive, suffix string) tar.Header {
+	t.Helper()
+	for _, h := range tarHeaders(t, archive) {
+		if strings.HasSuffix(h.Name, suffix) {
+			return h
+		}
+	}
+	t.Fatalf("no tar entry suffix %s", suffix)
+	return tar.Header{}
+}
+
+func tarHeaders(t *testing.T, archive string) []tar.Header {
+	t.Helper()
+	f, err := os.Open(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gz.Close()
+	tr := tar.NewReader(gz)
+	var hdrs []tar.Header
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			return hdrs
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		hdrs = append(hdrs, *hdr)
+	}
+}
+
+func captureStderr(t *testing.T, fn func()) string {
+	t.Helper()
+	old := os.Stderr
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stderr = w
+	defer func() { os.Stderr = old }()
+	fn()
+	_ = w.Close()
+	b, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
