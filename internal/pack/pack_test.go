@@ -56,6 +56,7 @@ func TestBackupRestoreRoundTrip(t *testing.T) {
 		t.Fatalf("fresh home bak paths: %v", baks)
 	}
 	assertNoBakSiblings(t, home2)
+	assertAbsent(t, filepath.Join(home2, ".bgb", "bak"))
 	got, err := os.ReadFile(filepath.Join(home2, ".grok", "config.toml"))
 	if err != nil {
 		t.Fatal(err)
@@ -101,9 +102,11 @@ func TestRestoreMovesExistingRootsAside(t *testing.T) {
 	if bakStampOf(t, grokBak) != bakStampOf(t, cursorBak) {
 		t.Fatalf("stamps differ: %s vs %s", grokBak, cursorBak)
 	}
-	if filepath.Dir(grokBak) != home || filepath.Dir(cursorBak) != home {
-		t.Fatalf("bak siblings not next to roots: %v", baks)
+	bakRoot := filepath.Join(home, ".bgb", "bak")
+	if filepath.Dir(grokBak) != bakRoot || filepath.Dir(cursorBak) != bakRoot {
+		t.Fatalf("bak dir: %v", baks)
 	}
+	assertNoBakSiblings(t, home)
 
 	assertFile(t, filepath.Join(home, ".grok", "config.toml"), "new-grok\n")
 	assertFile(t, filepath.Join(home, ".cursor", "mcp.json"), "new-cursor\n")
@@ -134,14 +137,18 @@ func TestRestoreSkipsMissingRoot(t *testing.T) {
 		t.Fatalf("bak paths: %v", baks)
 	}
 	cursorBak := bakWithPrefix(t, baks, ".cursor.bak-")
+	if filepath.Dir(cursorBak) != filepath.Join(home, ".bgb", "bak") {
+		t.Fatalf("bak dir: %s", cursorBak)
+	}
 	assertFile(t, filepath.Join(cursorBak, "mcp.json"), "old-cursor\n")
 	assertFile(t, filepath.Join(home, ".grok", "config.toml"), "new-grok\n")
 	assertFile(t, filepath.Join(home, ".cursor", "mcp.json"), "new-cursor\n")
-	entries, err := os.ReadDir(home)
+	assertNoBakSiblings(t, home)
+	bakEntries, err := os.ReadDir(filepath.Dir(cursorBak))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, e := range entries {
+	for _, e := range bakEntries {
 		if strings.HasPrefix(e.Name(), ".grok.bak-") {
 			t.Fatalf("missing root was bak'd: %s", e.Name())
 		}
@@ -167,6 +174,7 @@ func TestRestoreNoBakLeavesTreeInPlace(t *testing.T) {
 		t.Fatalf("bak paths: %v", baks)
 	}
 	assertNoBakSiblings(t, home)
+	assertAbsent(t, filepath.Join(home, ".bgb", "bak"))
 	assertFile(t, filepath.Join(home, ".grok", "config.toml"), "new-grok\n")
 	assertFile(t, filepath.Join(home, ".grok", "sessions", "keep"), "marker\n")
 }
@@ -195,7 +203,7 @@ func TestRestoreBakCollisionSuffix(t *testing.T) {
 		if len(baks) != 1 {
 			t.Fatalf("restore %d bak paths: %v", i+1, baks)
 		}
-		want := filepath.Join(home, ".grok.bak-"+stamp)
+		want := filepath.Join(home, ".bgb", "bak", ".grok.bak-"+stamp)
 		if i > 0 {
 			want = fmt.Sprintf("%s-%d", want, i+1)
 		}
@@ -206,11 +214,60 @@ func TestRestoreBakCollisionSuffix(t *testing.T) {
 		assertFile(t, filepath.Join(want, "sessions", "keep"), marker)
 	}
 
+	bakRoot := filepath.Join(home, ".bgb", "bak")
 	assertFile(t, filepath.Join(home, ".grok", "config.toml"), "new-grok\n")
 	assertFile(t, filepath.Join(home, ".grok", "sessions", "keep"), "marker-3\n")
-	assertFile(t, filepath.Join(home, ".grok.bak-"+stamp, "sessions", "keep"), "marker-1\n")
-	assertFile(t, filepath.Join(home, ".grok.bak-"+stamp+"-2", "sessions", "keep"), "marker-2\n")
-	assertFile(t, filepath.Join(home, ".grok.bak-"+stamp+"-3", "sessions", "keep"), "marker-3\n")
+	assertFile(t, filepath.Join(bakRoot, ".grok.bak-"+stamp, "sessions", "keep"), "marker-1\n")
+	assertFile(t, filepath.Join(bakRoot, ".grok.bak-"+stamp+"-2", "sessions", "keep"), "marker-2\n")
+	assertFile(t, filepath.Join(bakRoot, ".grok.bak-"+stamp+"-3", "sessions", "keep"), "marker-3\n")
+	assertNoBakSiblings(t, home)
+}
+
+func TestBackupEmptyDestUsesWorkDirTmp(t *testing.T) {
+	home := t.TempDir()
+	writeFile(t, filepath.Join(home, ".grok", "config.toml"), "x=1\n")
+	profiles := mustProfiles(t, "grok-build")
+
+	archive, err := Backup(profiles, BackupOptions{Home: home})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantDir := filepath.Join(home, ".bgb", "tmp")
+	if filepath.Dir(archive) != wantDir {
+		t.Fatalf("archive dir: got %s want %s", filepath.Dir(archive), wantDir)
+	}
+	if _, err := os.Stat(archive); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRestoreBakDirOverride(t *testing.T) {
+	src := t.TempDir()
+	writeFile(t, filepath.Join(src, ".grok", "config.toml"), "new-grok\n")
+	profiles := mustProfiles(t, "grok-build")
+	archive := mustBackup(t, profiles, src)
+
+	home := t.TempDir()
+	writeFile(t, filepath.Join(home, ".grok", "config.toml"), "old-grok\n")
+	bakDir := t.TempDir()
+
+	baks, err := Restore(archive, profiles, RestoreOptions{Home: home, BakDir: bakDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(baks) != 1 {
+		t.Fatalf("bak paths: %v", baks)
+	}
+	if filepath.Dir(baks[0]) != bakDir {
+		t.Fatalf("bak dir: got %s want %s", filepath.Dir(baks[0]), bakDir)
+	}
+	if !strings.HasPrefix(filepath.Base(baks[0]), ".grok.bak-") {
+		t.Fatalf("bak name: %s", baks[0])
+	}
+	assertAbsent(t, filepath.Join(home, ".bgb", "bak"))
+	assertNoBakSiblings(t, home)
+	assertFile(t, filepath.Join(baks[0], "config.toml"), "old-grok\n")
+	assertFile(t, filepath.Join(home, ".grok", "config.toml"), "new-grok\n")
 }
 
 func mustProfiles(t *testing.T, ids ...profile.ProfileID) []profile.Profile {
@@ -274,8 +331,8 @@ func assertNoBakSiblings(t *testing.T, home string) {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
-		if strings.Contains(e.Name(), ".bak-") || strings.Contains(e.Name(), ".new-") {
-			t.Fatalf("unexpected sibling %s", e.Name())
+		if strings.Contains(e.Name(), ".bak-") {
+			t.Fatalf("unexpected bak next to roots: %s", e.Name())
 		}
 	}
 }
@@ -358,6 +415,10 @@ func TestRestoreBuildFailureLeavesLiveRoot(t *testing.T) {
 	if len(baks) != 1 {
 		t.Fatalf("bak paths: %v", baks)
 	}
+	if filepath.Dir(baks[0]) != filepath.Join(home, ".bgb", "bak") {
+		t.Fatalf("bak dir: %s", baks[0])
+	}
+	assertNoBakSiblings(t, home)
 	assertFile(t, filepath.Join(baks[0], "config.toml"), "live\n")
 	assertFile(t, filepath.Join(baks[0], "sessions", "keep"), "marker\n")
 }

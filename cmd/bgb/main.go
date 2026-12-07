@@ -57,9 +57,10 @@ Presets:  auto, legacy-cursor, all-agent-homes (grok-build + cursor)
 
 Defaults:
   backup without flags → preset auto (prefer ~/.grok, else ~/.cursor)
+  backup writes grokbuildpack-<stamp>.tar.gz under ~/.bgb/tmp unless --dest is set
   backup copies symlink targets as real files; use --preserve-symlinks to keep links
   restore without --profile/--preset → profiles listed in the archive MANIFEST.json
-  restore copies each existing root to <name>.bak-<stamp>, then overlays included paths; --no-bak skips the copy
+  restore copies each existing root to ~/.bgb/bak/<name>.bak-<stamp>, then overlays included paths; --no-bak skips the copy
 
 Run "bgb backup -h" or "bgb restore -h" for flag details.
 `)
@@ -109,7 +110,7 @@ func cmdBackup(args []string) error {
 	fs.SetOutput(os.Stderr)
 	var cf commonFlags
 	cf.bind(fs)
-	dest := fs.String("dest", "", "backup destination directory (default ~/Backups)")
+	dest := fs.String("dest", "", "directory for the archive (default ~/.bgb/tmp)")
 	keep := fs.Bool("keep-dir", false, "keep unpacked staging directory")
 	preserveSymlinks := fs.Bool("preserve-symlinks", false, "keep symlinks in the archive (default: copy real file/dir contents)")
 	if err := fs.Parse(args); err != nil {
@@ -150,7 +151,7 @@ func cmdRestore(args []string) error {
 	fs.SetOutput(os.Stderr)
 	var cf commonFlags
 	cf.bind(fs)
-	noBak := fs.Bool("no-bak", false, "overlay included paths without copying existing roots to .bak-<stamp>")
+	noBak := fs.Bool("no-bak", false, "overlay included paths without copying existing roots to ~/.bgb/bak")
 
 	// Accept: restore <archive> [flags]  OR  restore [flags] <archive>
 	src := ""

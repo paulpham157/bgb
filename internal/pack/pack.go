@@ -39,6 +39,28 @@ const (
 	SymlinkPreserve    SymlinkMode = "preserve"
 )
 
+// WorkDir is bgb's workspace under the user home.
+type WorkDir struct {
+	Root string // $HOME/.bgb
+	Bak  string // $HOME/.bgb/bak
+	Tmp  string // $HOME/.bgb/tmp
+}
+
+// ResolveWorkDir maps home to the bgb workspace.
+// An empty home uses the current user home.
+func ResolveWorkDir(home string) (WorkDir, error) {
+	h, err := homeDir(home)
+	if err != nil {
+		return WorkDir{}, err
+	}
+	root := filepath.Join(h, ".bgb")
+	return WorkDir{
+		Root: root,
+		Bak:  filepath.Join(root, "bak"),
+		Tmp:  filepath.Join(root, "tmp"),
+	}, nil
+}
+
 type BackupOptions struct {
 	DestDir  string
 	KeepDir  bool
@@ -46,14 +68,15 @@ type BackupOptions struct {
 	Symlinks SymlinkMode
 }
 
-// Backup packs resolved profiles into destDir/grokbuildpack-<stamp>.tar.gz.
+// Backup packs resolved profiles into DestDir/grokbuildpack-<stamp>.tar.gz.
+// An empty DestDir uses ResolveWorkDir(Home).Tmp.
 func Backup(profiles []profile.Profile, opt BackupOptions) (archivePath string, err error) {
 	if opt.DestDir == "" {
-		home, err := homeDir(opt.Home)
+		wd, err := ResolveWorkDir(opt.Home)
 		if err != nil {
 			return "", err
 		}
-		opt.DestDir = filepath.Join(home, "Backups")
+		opt.DestDir = wd.Tmp
 	}
 	if err := os.MkdirAll(opt.DestDir, 0o755); err != nil {
 		return "", err
@@ -110,8 +133,9 @@ func Backup(profiles []profile.Profile, opt BackupOptions) (archivePath string, 
 }
 
 type RestoreOptions struct {
-	Home  string
-	NoBak bool
+	Home   string
+	NoBak  bool
+	BakDir string // empty uses ResolveWorkDir(Home).Bak
 }
 
 // ManifestProfiles returns profile ids recorded in the archive MANIFEST.json.
@@ -153,13 +177,14 @@ func ManifestProfiles(src string) ([]string, error) {
 	return ids, nil
 }
 
-// Restore unpacks archive or directory into profile roots.
+// Restore unpacks an archive or directory into profile roots.
 // Only paths matching the profile include list are written. Everything else
 // already in the root (binaries, sessions, auth, caches) stays put.
-// With bak (default): copy the live root to a sibling "<base>.bak-<stamp>"
-// first, then overlay included paths onto the live root. A failure while
-// copying the bak leaves the live root untouched. bakPaths lists bak siblings.
-// --no-bak overlays without that copy.
+// With bak (default), copy the live root to BakDir as "<base>.bak-<stamp>"
+// (default ~/.bgb/bak), then overlay included paths onto the live root.
+// A taken name gets a -2, -3 suffix. A failure while copying the bak leaves
+// the live root untouched. bakPaths lists the bak copies.
+// NoBak overlays without that copy.
 func Restore(src string, profiles []profile.Profile, opt RestoreOptions) (bakPaths []string, err error) {
 	dir, cleanup, err := resolveSource(src)
 	if err != nil {
@@ -170,6 +195,14 @@ func Restore(src string, profiles []profile.Profile, opt RestoreOptions) (bakPat
 	}
 
 	stamp := timeNow().Format("20060102-150405")
+	bakDir := opt.BakDir
+	if !opt.NoBak && bakDir == "" {
+		wd, err := ResolveWorkDir(opt.Home)
+		if err != nil {
+			return nil, err
+		}
+		bakDir = wd.Bak
+	}
 
 	for _, p := range profiles {
 		srcProf := filepath.Join(dir, string(p.ID))
@@ -187,7 +220,7 @@ func Restore(src string, profiles []profile.Profile, opt RestoreOptions) (bakPat
 				return bakPaths, err
 			}
 			if !opt.NoBak {
-				bak, err := copyRootAside(root, stamp)
+				bak, err := copyRootAside(root, bakDir, stamp)
 				if err != nil {
 					return bakPaths, fmt.Errorf("bak %s: %w", root, err)
 				}
@@ -206,17 +239,20 @@ func Restore(src string, profiles []profile.Profile, opt RestoreOptions) (bakPat
 	return bakPaths, nil
 }
 
-// copyRootAside copies root to a sibling when the path exists.
+// copyRootAside copies root into bakDir when the path exists.
 // The live root stays in place so paths outside the include list survive restore.
 // A missing path returns "" so the caller creates a fresh root.
-func copyRootAside(root, stamp string) (string, error) {
+func copyRootAside(root, bakDir, stamp string) (string, error) {
 	if _, err := os.Lstat(root); err != nil {
 		if os.IsNotExist(err) {
 			return "", nil
 		}
 		return "", err
 	}
-	dest, err := uniqueSibling(root, "bak-"+stamp)
+	if err := os.MkdirAll(bakDir, 0o755); err != nil {
+		return "", err
+	}
+	dest, err := uniqueInDir(bakDir, filepath.Base(root), "bak-"+stamp)
 	if err != nil {
 		return "", err
 	}
@@ -276,10 +312,8 @@ func copyTree(src, dest string) error {
 	})
 }
 
-// uniqueSibling returns parent/<base>.<kind> or with -2, -3 suffixes when taken.
-// kind is e.g. "bak-20261207-120000" or "new-20261207-120000".
-func uniqueSibling(root, kind string) (string, error) {
-	dir, base := filepath.Dir(root), filepath.Base(root)
+// uniqueInDir returns dir/<base>.<kind>, or the same name with a -2, -3 suffix when taken.
+func uniqueInDir(dir, base, kind string) (string, error) {
 	prefix := base + "." + kind
 	for n := 1; n < 10000; n++ {
 		name := prefix
@@ -294,7 +328,7 @@ func uniqueSibling(root, kind string) (string, error) {
 		}
 		return dest, nil
 	}
-	return "", fmt.Errorf("no free sibling for %s", root)
+	return "", fmt.Errorf("no free name for %s in %s", base, dir)
 }
 
 func copyIncluded(srcRoot, destRoot string, includes []string, links SymlinkMode) error {
