@@ -49,7 +49,7 @@ func run(args []string) error {
 }
 
 func printUsage() {
-	fmt.Fprintf(os.Stderr, `bgb — backup/restore Grok Build & Cursor agent config (~/.grok, ~/.cursor)
+	fmt.Fprintf(os.Stderr, `bgb — backup grok build: share ~/.grok / ~/.cursor config, skills, and workflows across machines (no marketplace)
 
 Usage:
   bgb backup [--profile ID]... [--preset ID] [--dest DIR] [--keep-dir] [--preserve-symlinks] [--registry FILE]

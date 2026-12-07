@@ -1,10 +1,12 @@
 # bgb architecture
 
-Binary name: `bgb`. Module/repo: `github.com/paulpham157/bgb`.
+Binary name: `bgb` (**b**ackup **g**rok **b**uild). Module/repo: `github.com/paulpham157/bgb`. License: MIT.
 
 ## Why
 
-Grok and Cursor merged into Grok Build. Config lives under `~/.grok` and/or `~/.cursor`. CLI names (`grok`, `grok-build`, `cursor-agent`, `agent`) are binaries, not config homes. A single hard-coded `GROK_HOME` no longer fits.
+Share Grok Build and Cursor agent config, skills, and workflows across your own machines or with coworkers without packaging into the Cursor or X marketplaces.
+
+Grok and Cursor config lives under `~/.grok` and/or `~/.cursor`. CLI names (`grok`, `grok-build`, `cursor-agent`, `agent`) are binaries, not config homes. A single hard-coded `GROK_HOME` no longer fits.
 
 ## Shape
 
@@ -44,9 +46,9 @@ Materialize writes the target's bytes into the stage at the link's relative path
 
 Restore copies the archive entries as stored. It does not follow links again.
 
-## Non-goals (v1)
+## Non-goals
 
 - Auto plugin install (config lists names; user reinstalls)
 - Backing up sessions, auth, binaries, caches
 - Backing up `~/.agents` or any path that is not `~/.grok` or `~/.cursor`
-- Moving old archives out of `~/Backups`
+- Migrating old archives out of `~/Backups`

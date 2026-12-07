@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Install bgb from the latest GitHub release into ~/.local/bin (no Go required).
+# Install bgb (backup grok build) from the latest GitHub release into ~/.local/bin.
+# No Go toolchain required. Shares agent config/skills across machines without marketplaces.
 set -euo pipefail
 
 REPO="paulpham157/bgb"

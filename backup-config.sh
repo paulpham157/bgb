@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Backup Grok Build user config only (no plugins, sessions, auth, binaries).
+# Legacy helper: backup Grok Build user config only (no plugins, sessions, auth, binaries).
+# Prefer the bgb CLI for cross-machine / coworker sharing. Default dest: ~/.bgb/tmp.
 # Usage:
-#   ~/.grok/scripts/backup-config.sh
-#   ~/.grok/scripts/backup-config.sh ~/.bgb/tmp
-#   KEEP_DIR=1 ~/.grok/scripts/backup-config.sh   # also leave unpacked dir
+#   ./backup-config.sh
+#   ./backup-config.sh ~/.bgb/tmp
+#   KEEP_DIR=1 ./backup-config.sh   # also leave unpacked dir
 
 set -euo pipefail
 

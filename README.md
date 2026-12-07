@@ -52,7 +52,7 @@ Architecture notes: [ARCHITECTURE.md](ARCHITECTURE.md). Legacy bash helpers `bac
 
 ## Develop
 
-Repo: https://github.com/paulpham157/bgb · Go 1.22+.
+Repo: https://github.com/paulpham157/bgb · Go 1.27+ · current release `v0.2.1`.
 
 ```bash
 git clone https://github.com/paulpham157/bgb.git
@@ -61,5 +61,5 @@ make test
 make build          # → bin/bgb
 make install        # → ~/.local/bin/bgb
 
-go install github.com/paulpham157/bgb/cmd/bgb@latest
+go install github.com/paulpham157/bgb/cmd/bgb@v0.2.1
 ```
