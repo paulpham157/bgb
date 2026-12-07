@@ -17,13 +17,13 @@ macOS / Linux (amd64, arm64). Windows: tải `.exe` từ [Releases](https://gith
 ```bash
 bgb backup
 bgb backup --preset all-agent-homes
-bgb restore ~/Backups/grokbuildpack-YYYYMMDD-HHMMSS.tar.gz
+bgb restore ~/.bgb/tmp/grokbuildpack-YYYYMMDD-HHMMSS.tar.gz
 bgb profiles list
 bgb version
 ```
 
-- **backup** mặc định: `auto` (`~/.grok` nếu có `config.toml`, không thì `~/.cursor`). Symlink được bung thành file thật (`--preserve-symlinks` để giữ link).
-- **restore** không flag: theo `MANIFEST.json` trong archive. Root đang có → copy thành `<tên>.bak-<stamp>`, rồi ghi đè đúng các path trong profile. File ngoài profile (binary, sessions, auth) giữ nguyên. `--no-bak` bỏ bước copy.
+- **backup** mặc định: `auto` (`~/.grok` nếu có `config.toml`, không thì `~/.cursor`). Archive ghi vào `~/.bgb/tmp`. Đổi thư mục bằng `--dest`. Symlink được bung thành file thật (`--preserve-symlinks` để giữ link).
+- **restore** không flag: theo `MANIFEST.json` trong archive. Root đang có được copy vào `~/.bgb/bak/<tên>.bak-<stamp>`. bgb ghi đè đúng các path trong profile. File ngoài profile (binary, sessions, auth) giữ nguyên. `--no-bak` bỏ bước copy. Truyền đúng đường dẫn nếu archive cũ vẫn nằm trong `~/Backups`. bgb không chuyển các archive đó.
 - Tên archive vẫn `grokbuildpack-<stamp>.tar.gz` (tương thích bản cũ).
 
 | Profile | Root |

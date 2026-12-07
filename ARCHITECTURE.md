@@ -16,14 +16,21 @@ Preset   { id → [profile id] }
 auto     detect ~/.grok/config.toml → grok-build, else ~/.cursor/mcp.json → cursor, else grok-build
 ```
 
+## Workspace
+
+bgb keeps its own files under `~/.bgb`.
+
+- `~/.bgb/tmp` is the archive directory when `--dest` is empty. The file name is `grokbuildpack-<stamp>.tar.gz`. Staging for that archive is created in the same directory.
+- `~/.bgb/bak` holds a copy of each existing profile root before restore writes over it. The copy is named `<basename>.bak-<stamp>`. A taken name gets a numeric suffix, starting at `-2`. For example, `~/.grok` is copied to `~/.bgb/bak/.grok.bak-<stamp>`.
+
 ## Commands
 
 - `bgb backup [--profile ID]... [--preset ID] [--dest DIR] [--keep-dir] [--preserve-symlinks]`
 - `bgb restore <archive-or-dir> [--no-bak] ...`
-
-Restore without `--profile`/`--preset` uses `MANIFEST.json` profile ids (unknown ids skipped). With bak (default) it copies the live root to `<basename>.bak-<stamp>`, then overlays included paths onto the live root. Paths outside the include list stay in place, so a config restore does not remove binaries, sessions, or auth. A failure while copying the bak leaves the live root untouched. `--no-bak` overlays without that copy. Tar extract rejects path escape outside the unpack directory.
 - `bgb profiles list`
 - `bgb version`
+
+Restore without `--profile` or `--preset` uses profile ids from `MANIFEST.json`. Unknown ids are skipped. Restore writes a bak copy unless `--no-bak` is set. The copy lands under `~/.bgb/bak`. Restore then overlays included paths onto the live root. Paths outside the include list stay in place. Binaries, sessions, and auth remain. A failure while copying the bak leaves the live root untouched. Tar extract rejects a path that escapes the unpack directory.
 
 Archive layout: `grokbuildpack-<stamp>/` with per-profile subdirs and `MANIFEST.json` (prefix kept for compatibility).
 
@@ -41,4 +48,5 @@ Restore copies the archive entries as stored. It does not follow links again.
 
 - Auto plugin install (config lists names; user reinstalls)
 - Backing up sessions, auth, binaries, caches
-- Backing up `~/.agents` or any path that is not `~/.grok` / `~/.cursor`
+- Backing up `~/.agents` or any path that is not `~/.grok` or `~/.cursor`
+- Moving old archives out of `~/Backups`
