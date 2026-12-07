@@ -2,13 +2,13 @@
 # Backup Grok Build user config only (no plugins, sessions, auth, binaries).
 # Usage:
 #   ~/.grok/scripts/backup-config.sh
-#   ~/.grok/scripts/backup-config.sh /path/to/backups
+#   ~/.grok/scripts/backup-config.sh ~/.bgb/tmp
 #   KEEP_DIR=1 ~/.grok/scripts/backup-config.sh   # also leave unpacked dir
 
 set -euo pipefail
 
 GROK_HOME="${GROK_HOME:-$HOME/.grok}"
-BACKUP_ROOT="${1:-$HOME/Backups}"
+BACKUP_ROOT="${1:-$HOME/.bgb/tmp}"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 NAME="grok-build-config-$STAMP"
 DEST="$BACKUP_ROOT/$NAME"

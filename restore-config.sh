@@ -3,8 +3,8 @@
 # then reinstall plugins listed in config.toml [plugins].enabled.
 #
 # Usage:
-#   ~/.grok/scripts/restore-config.sh ~/Backups/grok-build-config-YYYYMMDD-HHMMSS.tar.gz
-#   ~/.grok/scripts/restore-config.sh ~/Backups/grok-build-config-YYYYMMDD-HHMMSS
+#   ~/.grok/scripts/restore-config.sh ~/.bgb/tmp/grok-build-config-YYYYMMDD-HHMMSS.tar.gz
+#   ~/.grok/scripts/restore-config.sh ~/.bgb/tmp/grok-build-config-YYYYMMDD-HHMMSS
 #   SKIP_PLUGINS=1 ~/.grok/scripts/restore-config.sh <archive-or-dir>
 
 set -euo pipefail
