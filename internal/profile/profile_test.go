@@ -14,6 +14,12 @@ func TestLoadDefault(t *testing.T) {
 	if _, ok := reg.Profiles["grok-build"]; !ok {
 		t.Fatal("missing grok-build")
 	}
+	if _, ok := reg.Profiles["cursor"]; !ok {
+		t.Fatal("missing cursor")
+	}
+	if _, ok := reg.Profiles["agents"]; ok {
+		t.Fatal("agents must not be a profile; ~/.agents is not a config home")
+	}
 	if _, ok := reg.Presets["all-agent-homes"]; !ok {
 		t.Fatal("missing all-agent-homes")
 	}
@@ -46,15 +52,15 @@ func TestResolveUnknown(t *testing.T) {
 func TestResolveAuto(t *testing.T) {
 	reg, _ := LoadDefault()
 	home := t.TempDir()
-	// no markers → agents
+	// no markers → grok-build
 	got, err := reg.Resolve(ResolveOptions{Home: home})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got[0].ID != "agents" {
-		t.Fatalf("want agents, got %s", got[0].ID)
+	if got[0].ID != "grok-build" {
+		t.Fatalf("want grok-build, got %s", got[0].ID)
 	}
-	// cursor wins over agents
+	// cursor when only cursor marker exists
 	_ = os.MkdirAll(filepath.Join(home, ".cursor"), 0o755)
 	_ = os.WriteFile(filepath.Join(home, ".cursor", "mcp.json"), []byte("{}"), 0o644)
 	got, err = reg.Resolve(ResolveOptions{Home: home})
@@ -64,7 +70,7 @@ func TestResolveAuto(t *testing.T) {
 	if got[0].ID != "cursor" {
 		t.Fatalf("want cursor, got %s", got[0].ID)
 	}
-	// grok-build wins
+	// grok-build wins when both exist
 	_ = os.MkdirAll(filepath.Join(home, ".grok"), 0o755)
 	_ = os.WriteFile(filepath.Join(home, ".grok", "config.toml"), []byte(""), 0o644)
 	got, err = reg.Resolve(ResolveOptions{Home: home})
@@ -82,7 +88,10 @@ func TestResolveAllAgentHomes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 3 {
-		t.Fatalf("want 3, got %d", len(got))
+	if len(got) != 2 {
+		t.Fatalf("want 2, got %d", len(got))
+	}
+	if got[0].ID != "grok-build" || got[1].ID != "cursor" {
+		t.Fatalf("got %#v", got)
 	}
 }

@@ -310,10 +310,10 @@ func TestBackupPreservesSkillDirSymlink(t *testing.T) {
 	target := t.TempDir()
 	_ = os.WriteFile(filepath.Join(target, "SKILL.md"), []byte("skill\n"), 0o644)
 
-	agents := filepath.Join(home, ".agents")
-	_ = os.MkdirAll(filepath.Join(agents, "skills"), 0o755)
-	_ = os.WriteFile(filepath.Join(agents, "mcp.json"), []byte("{}\n"), 0o644)
-	if err := os.Symlink(target, filepath.Join(agents, "skills", "architect")); err != nil {
+	grok := filepath.Join(home, ".grok")
+	_ = os.MkdirAll(filepath.Join(grok, "skills"), 0o755)
+	_ = os.WriteFile(filepath.Join(grok, "config.toml"), []byte("x=1\n"), 0o644)
+	if err := os.Symlink(target, filepath.Join(grok, "skills", "architect")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -322,7 +322,7 @@ func TestBackupPreservesSkillDirSymlink(t *testing.T) {
 		t.Fatal(err)
 	}
 	profiles, err := reg.Resolve(profile.ResolveOptions{
-		Profiles: []profile.ProfileID{"agents"},
+		Profiles: []profile.ProfileID{"grok-build"},
 		Home:     home,
 	})
 	if err != nil {
@@ -338,7 +338,7 @@ func TestBackupPreservesSkillDirSymlink(t *testing.T) {
 	if _, err := Restore(archive, profiles, RestoreOptions{Home: home2}); err != nil {
 		t.Fatal(err)
 	}
-	link := filepath.Join(home2, ".agents", "skills", "architect")
+	link := filepath.Join(home2, ".grok", "skills", "architect")
 	got, err := os.Readlink(link)
 	if err != nil {
 		t.Fatal(err)

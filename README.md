@@ -1,8 +1,10 @@
 # grokbuildpack
 
-CLI backup/restore config cho Grok Build, Cursor legacy, và `~/.agents` sau khi Grok + Cursor hợp thành Grok Build.
+CLI backup/restore config cho hai home: `~/.grok` (Grok Build) và `~/.cursor` (Cursor legacy).
 
 Binary: **`grokbuildpack`**.
+
+CLI riêng (`grok`, `grok-build`, `cursor-agent`, `agent`) không phải thư mục config và không nằm trong scope tool này.
 
 ## Build / cài
 
@@ -26,7 +28,7 @@ grokbuildpack profiles list
 grokbuildpack version
 ```
 
-Mặc định (`auto`): có `~/.grok/config.toml` → `grok-build`; không thì `~/.cursor` → `cursor`; không thì `agents`.
+Mặc định (`auto`): có `~/.grok/config.toml` → `grok-build`; không thì `~/.cursor/mcp.json` → `cursor`; không thì `grok-build`.
 
 ## Bak khi restore
 
@@ -44,15 +46,14 @@ Mỗi đường dẫn bak in ra stdout với tiền tố `bak: `.
 |---|---|---|
 | `grok-build` | `~/.grok` | Giống script bash cũ |
 | `cursor` | `~/.cursor` | mcp, hooks, skills, rules, … |
-| `agents` | `~/.agents` | mcp, skills, scripts |
 
-Preset: `legacy-cursor`, `all-agent-homes`, `auto`.
+Preset: `legacy-cursor` (`cursor`), `all-agent-homes` (`grok-build` + `cursor`), `auto`.
 
 ## Có / không
 
 **Có:** file config đã liệt kê trong profile (toml/json, hooks, skills, rules, …).
 
-**Không:** sessions, auth, binaries, cache, `installed-plugins/` (cài lại từ marketplace).
+**Không:** sessions, auth, binaries, cache, `installed-plugins/` (cài lại từ marketplace). Không backup `~/.agents` (không phải config home).
 
 v1 **không** tự `grok plugin install`. Tên plugin vẫn nằm trong `config.toml` nếu bạn backup `grok-build`.
 

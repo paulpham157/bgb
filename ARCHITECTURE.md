@@ -4,7 +4,7 @@ Binary name: `grokbuildpack`.
 
 ## Why
 
-Grok and Cursor merged into Grok Build. Config may live under `~/.grok`, `~/.cursor`, and/or `~/.agents`. A single hard-coded `GROK_HOME` no longer fits.
+Grok and Cursor merged into Grok Build. Config lives under `~/.grok` and/or `~/.cursor`. CLI names (`grok`, `grok-build`, `cursor-agent`, `agent`) are binaries, not config homes. A single hard-coded `GROK_HOME` no longer fits.
 
 ## Shape
 
@@ -13,7 +13,7 @@ Embedded `Profile` / `Preset` registry. CLI resolves which roots to pack. Pure G
 ```
 Profile  { id, roots[], include[] }
 Preset   { id → [profile id] }
-auto     detect ~/.grok/config.toml → grok-build, else ~/.cursor → cursor, else agents
+auto     detect ~/.grok/config.toml → grok-build, else ~/.cursor/mcp.json → cursor, else grok-build
 ```
 
 ## Commands
@@ -31,3 +31,4 @@ Archive layout: `grokbuildpack-<stamp>/` with per-profile subdirs and `MANIFEST.
 
 - Auto plugin install (config lists names; user reinstalls)
 - Backing up sessions, auth, binaries, caches
+- Backing up `~/.agents` or any path that is not `~/.grok` / `~/.cursor`

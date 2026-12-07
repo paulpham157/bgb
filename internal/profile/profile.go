@@ -125,7 +125,7 @@ func (r Registry) detectAuto(home string) ProfileID {
 	if home == "" {
 		h, err := os.UserHomeDir()
 		if err != nil {
-			return "agents"
+			return "grok-build"
 		}
 		home = h
 	}
@@ -135,7 +135,8 @@ func (r Registry) detectAuto(home string) ProfileID {
 	if fileExists(filepath.Join(home, ".cursor", "mcp.json")) {
 		return "cursor"
 	}
-	return "agents"
+	// Default product home when neither marker exists.
+	return "grok-build"
 }
 
 func fileExists(p string) bool {

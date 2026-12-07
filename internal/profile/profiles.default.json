@@ -32,19 +32,10 @@
         "argv.json",
         "cli-config.json"
       ]
-    },
-    "agents": {
-      "roots": ["~/.agents"],
-      "include": [
-        "mcp.json",
-        "AGENTS.md",
-        "skills/**",
-        "scripts/**"
-      ]
     }
   },
   "presets": {
     "legacy-cursor": ["cursor"],
-    "all-agent-homes": ["grok-build", "cursor", "agents"]
+    "all-agent-homes": ["grok-build", "cursor"]
   }
 }

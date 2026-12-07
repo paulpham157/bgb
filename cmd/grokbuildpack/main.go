@@ -52,7 +52,7 @@ Usage:
   grokbuildpack profiles list [--registry FILE]
   grokbuildpack version
 
-Profiles: grok-build, cursor, agents
+Profiles: grok-build (~/.grok), cursor (~/.cursor)
 Presets:  auto (default), legacy-cursor, all-agent-homes
 `)
 }
@@ -217,7 +217,7 @@ func cmdProfiles(args []string) error {
 	fmt.Println("presets:")
 	for _, id := range presets {
 		if id == "auto" {
-			fmt.Println("  auto  (detect ~/.grok → grok-build, else ~/.cursor → cursor, else agents)")
+			fmt.Println("  auto  (detect ~/.grok → grok-build, else ~/.cursor → cursor, else grok-build)")
 			continue
 		}
 		ps := reg.Presets[profile.PresetID(id)]
