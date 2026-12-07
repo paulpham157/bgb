@@ -21,7 +21,7 @@ auto     detect ~/.grok/config.toml → grok-build, else ~/.cursor/mcp.json → 
 - `bgb backup [--profile ID]... [--preset ID] [--dest DIR] [--keep-dir] [--preserve-symlinks]`
 - `bgb restore <archive-or-dir> [--no-bak] ...`
 
-Restore without `--profile`/`--preset` uses `MANIFEST.json` profile ids (unknown ids skipped). With bak (default) it builds `<basename>.new-<stamp>`, renames the live root to `<basename>.bak-<stamp>`, then renames the new tree into place so a failed build leaves the live root untouched. `--no-bak` overlays into the existing root. Tar extract rejects path escape outside the unpack directory.
+Restore without `--profile`/`--preset` uses `MANIFEST.json` profile ids (unknown ids skipped). With bak (default) it copies the live root to `<basename>.bak-<stamp>`, then overlays included paths onto the live root. Paths outside the include list stay in place, so a config restore does not remove binaries, sessions, or auth. A failure while copying the bak leaves the live root untouched. `--no-bak` overlays without that copy. Tar extract rejects path escape outside the unpack directory.
 - `bgb profiles list`
 - `bgb version`
 

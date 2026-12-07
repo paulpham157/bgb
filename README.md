@@ -23,7 +23,7 @@ bgb version
 ```
 
 - **backup** mặc định: `auto` (`~/.grok` nếu có `config.toml`, không thì `~/.cursor`). Symlink được bung thành file thật (`--preserve-symlinks` để giữ link).
-- **restore** không flag: theo `MANIFEST.json` trong archive. Root đang có → đổi tên thành `<tên>.bak-<stamp>` trước (`--no-bak` để overlay).
+- **restore** không flag: theo `MANIFEST.json` trong archive. Root đang có → copy thành `<tên>.bak-<stamp>`, rồi ghi đè đúng các path trong profile. File ngoài profile (binary, sessions, auth) giữ nguyên. `--no-bak` bỏ bước copy.
 - Tên archive vẫn `grokbuildpack-<stamp>.tar.gz` (tương thích bản cũ).
 
 | Profile | Root |
