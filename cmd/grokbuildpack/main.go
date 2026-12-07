@@ -1,0 +1,239 @@
+package main
+
+import (
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/paulpham157/grokbuildpack/internal/pack"
+	"github.com/paulpham157/grokbuildpack/internal/profile"
+)
+
+func main() {
+	if err := run(os.Args[1:]); err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	if len(args) == 0 {
+		printUsage()
+		return fmt.Errorf("missing command")
+	}
+	switch args[0] {
+	case "backup":
+		return cmdBackup(args[1:])
+	case "restore":
+		return cmdRestore(args[1:])
+	case "profiles":
+		return cmdProfiles(args[1:])
+	case "version", "-v", "--version":
+		fmt.Println(pack.Version)
+		return nil
+	case "help", "-h", "--help":
+		printUsage()
+		return nil
+	default:
+		printUsage()
+		return fmt.Errorf("unknown command %q", args[0])
+	}
+}
+
+func printUsage() {
+	fmt.Fprintf(os.Stderr, `grokbuildpack — backup/restore Grok Build & Cursor agent config
+
+Usage:
+  grokbuildpack backup [--profile ID]... [--preset ID] [--dest DIR] [--keep-dir] [--registry FILE]
+  grokbuildpack restore <archive-or-dir> [--profile ID]... [--preset ID] [--no-bak] [--registry FILE]
+  grokbuildpack profiles list [--registry FILE]
+  grokbuildpack version
+
+Profiles: grok-build, cursor, agents
+Presets:  auto (default), legacy-cursor, all-agent-homes
+`)
+}
+
+type commonFlags struct {
+	profiles multiFlag
+	preset   string
+	registry string
+	home     string
+}
+
+func (c *commonFlags) bind(fs *flag.FlagSet) {
+	fs.Var(&c.profiles, "profile", "profile id (repeatable)")
+	fs.StringVar(&c.preset, "preset", "", "preset id (auto, legacy-cursor, all-agent-homes)")
+	fs.StringVar(&c.registry, "registry", "", "override profiles JSON path")
+	fs.StringVar(&c.home, "home", "", "override home directory (tests)")
+}
+
+func (c *commonFlags) load() (profile.Registry, []profile.Profile, error) {
+	var (
+		reg profile.Registry
+		err error
+	)
+	if c.registry != "" {
+		reg, err = profile.LoadFile(c.registry)
+	} else {
+		reg, err = profile.LoadDefault()
+	}
+	if err != nil {
+		return reg, nil, err
+	}
+	ids := make([]profile.ProfileID, 0, len(c.profiles))
+	for _, p := range c.profiles {
+		ids = append(ids, profile.ProfileID(p))
+	}
+	resolved, err := reg.Resolve(profile.ResolveOptions{
+		Profiles: ids,
+		Preset:   profile.PresetID(c.preset),
+		Home:     c.home,
+	})
+	return reg, resolved, err
+}
+
+func cmdBackup(args []string) error {
+	fs := flag.NewFlagSet("backup", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	var cf commonFlags
+	cf.bind(fs)
+	dest := fs.String("dest", "", "backup destination directory (default ~/Backups)")
+	keep := fs.Bool("keep-dir", false, "keep unpacked staging directory")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	_, profiles, err := cf.load()
+	if err != nil {
+		return err
+	}
+	path, err := pack.Backup(profiles, pack.BackupOptions{
+		DestDir: *dest,
+		KeepDir: *keep,
+		Home:    cf.home,
+	})
+	if err != nil {
+		return err
+	}
+	st, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("archive: %s (%d bytes)\n", path, st.Size())
+	ids := make([]string, 0, len(profiles))
+	for _, p := range profiles {
+		ids = append(ids, string(p.ID))
+	}
+	fmt.Printf("profiles: %s\n", strings.Join(ids, ", "))
+	return nil
+}
+
+func cmdRestore(args []string) error {
+	fs := flag.NewFlagSet("restore", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	var cf commonFlags
+	cf.bind(fs)
+	noBak := fs.Bool("no-bak", false, "write into existing roots; do not rename them to .bak-<stamp>")
+
+	// Accept: restore <archive> [flags]  OR  restore [flags] <archive>
+	src := ""
+	parseArgs := args
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		src = args[0]
+		parseArgs = args[1:]
+	}
+	if err := fs.Parse(parseArgs); err != nil {
+		return err
+	}
+	rest := fs.Args()
+	switch {
+	case src != "" && len(rest) == 0:
+		// already set
+	case src == "" && len(rest) == 1:
+		src = rest[0]
+	default:
+		return fmt.Errorf("usage: grokbuildpack restore <archive-or-dir> [flags]")
+	}
+
+	_, profiles, err := cf.load()
+	if err != nil {
+		return err
+	}
+	if !filepath.IsAbs(src) {
+		if abs, err := filepath.Abs(src); err == nil {
+			src = abs
+		}
+	}
+	baks, err := pack.Restore(src, profiles, pack.RestoreOptions{
+		Home:  cf.home,
+		NoBak: *noBak,
+	})
+	for _, p := range baks {
+		fmt.Printf("bak: %s\n", p)
+	}
+	if err != nil {
+		return err
+	}
+	for _, p := range profiles {
+		fmt.Printf("restored profile %s\n", p.ID)
+	}
+	fmt.Println("note: v1 does not auto-install plugins; reinstall from marketplace if needed")
+	return nil
+}
+
+func cmdProfiles(args []string) error {
+	if len(args) == 0 || args[0] != "list" {
+		return fmt.Errorf("usage: grokbuildpack profiles list")
+	}
+	fs := flag.NewFlagSet("profiles-list", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	registry := fs.String("registry", "", "override profiles JSON path")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	var (
+		reg profile.Registry
+		err error
+	)
+	if *registry != "" {
+		reg, err = profile.LoadFile(*registry)
+	} else {
+		reg, err = profile.LoadDefault()
+	}
+	if err != nil {
+		return err
+	}
+	profiles, presets := reg.ListIDs()
+	sort.Strings(profiles)
+	sort.Strings(presets)
+	fmt.Println("profiles:")
+	for _, id := range profiles {
+		p := reg.Profiles[profile.ProfileID(id)]
+		fmt.Printf("  %s  roots=%v\n", id, p.Roots)
+	}
+	fmt.Println("presets:")
+	for _, id := range presets {
+		if id == "auto" {
+			fmt.Println("  auto  (detect ~/.grok → grok-build, else ~/.cursor → cursor, else agents)")
+			continue
+		}
+		ps := reg.Presets[profile.PresetID(id)]
+		parts := make([]string, 0, len(ps.Profiles))
+		for _, x := range ps.Profiles {
+			parts = append(parts, string(x))
+		}
+		fmt.Printf("  %s  → %s\n", id, strings.Join(parts, ", "))
+	}
+	return nil
+}
+
+type multiFlag []string
+
+func (m *multiFlag) String() string { return strings.Join(*m, ",") }
+func (m *multiFlag) Set(v string) error {
+	*m = append(*m, v)
+	return nil
+}

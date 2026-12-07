@@ -1,0 +1,50 @@
+{
+  "profiles": {
+    "grok-build": {
+      "roots": ["~/.grok"],
+      "include": [
+        "config.toml",
+        "trusted_folders.toml",
+        "hooks.json",
+        "mcp.json",
+        "AGENTS.md",
+        ".cursorrules",
+        "hooks/**",
+        "skills/**",
+        "agents/**",
+        "rules/**",
+        "managed-skills/**",
+        "workflows/**",
+        "commands/**",
+        "lsp.json"
+      ]
+    },
+    "cursor": {
+      "roots": ["~/.cursor"],
+      "include": [
+        "mcp.json",
+        "hooks.json",
+        "AGENTS.md",
+        ".cursorrules",
+        "hooks/**",
+        "skills/**",
+        "rules/**",
+        "argv.json",
+        "cli-config.json"
+      ]
+    },
+    "agents": {
+      "roots": ["~/.agents"],
+      "include": [
+        "mcp.json",
+        "AGENTS.md",
+        "skills/**",
+        "scripts/**"
+      ]
+    }
+  },
+  "presets": {
+    "legacy-cursor": ["cursor"],
+    "all-agent-homes": ["grok-build", "cursor", "agents"]
+  }
+}
