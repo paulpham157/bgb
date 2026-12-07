@@ -154,10 +154,12 @@ func ManifestProfiles(src string) ([]string, error) {
 }
 
 // Restore unpacks archive or directory into profile roots.
-// With bak (default): build a sibling "<base>.new-<stamp>", then rename the live
-// root to "<base>.bak-<stamp>", then rename the new tree into place. A failure
-// while building leaves the live root untouched. bakPaths lists bak siblings.
-// --no-bak overlays into the existing root without renaming.
+// Only paths matching the profile include list are written. Everything else
+// already in the root (binaries, sessions, auth, caches) stays put.
+// With bak (default): copy the live root to a sibling "<base>.bak-<stamp>"
+// first, then overlay included paths onto the live root. A failure while
+// copying the bak leaves the live root untouched. bakPaths lists bak siblings.
+// --no-bak overlays without that copy.
 func Restore(src string, profiles []profile.Profile, opt RestoreOptions) (bakPaths []string, err error) {
 	dir, cleanup, err := resolveSource(src)
 	if err != nil {
@@ -184,46 +186,30 @@ func Restore(src string, profiles []profile.Profile, opt RestoreOptions) (bakPat
 			if err != nil {
 				return bakPaths, err
 			}
-			if opt.NoBak {
-				if err := os.MkdirAll(root, 0o755); err != nil {
-					return bakPaths, err
+			if !opt.NoBak {
+				bak, err := copyRootAside(root, stamp)
+				if err != nil {
+					return bakPaths, fmt.Errorf("bak %s: %w", root, err)
 				}
-				if err := copyIncluded(srcProf, root, p.Include, SymlinkPreserve); err != nil {
-					return bakPaths, fmt.Errorf("restore %s → %s: %w", p.ID, root, err)
+				if bak != "" {
+					bakPaths = append(bakPaths, bak)
 				}
-				continue
 			}
-
-			staging, err := uniqueSibling(root, "new-"+stamp)
-			if err != nil {
+			if err := os.MkdirAll(root, 0o755); err != nil {
 				return bakPaths, err
 			}
-			if err := os.MkdirAll(staging, 0o755); err != nil {
-				return bakPaths, err
-			}
-			if err := copyIncluded(srcProf, staging, p.Include, SymlinkPreserve); err != nil {
-				_ = os.RemoveAll(staging)
+			if err := copyIncluded(srcProf, root, p.Include, SymlinkPreserve); err != nil {
 				return bakPaths, fmt.Errorf("restore %s → %s: %w", p.ID, root, err)
-			}
-			bak, err := moveRootAside(root, stamp)
-			if err != nil {
-				_ = os.RemoveAll(staging)
-				return bakPaths, fmt.Errorf("bak %s: %w", root, err)
-			}
-			if bak != "" {
-				bakPaths = append(bakPaths, bak)
-			}
-			if err := os.Rename(staging, root); err != nil {
-				return bakPaths, fmt.Errorf("activate %s: %w (new tree at %s)", root, err, staging)
 			}
 		}
 	}
 	return bakPaths, nil
 }
 
-// moveRootAside renames root to a sibling when the path exists.
+// copyRootAside copies root to a sibling when the path exists.
+// The live root stays in place so paths outside the include list survive restore.
 // A missing path returns "" so the caller creates a fresh root.
-func moveRootAside(root, stamp string) (string, error) {
+func copyRootAside(root, stamp string) (string, error) {
 	if _, err := os.Lstat(root); err != nil {
 		if os.IsNotExist(err) {
 			return "", nil
@@ -234,10 +220,60 @@ func moveRootAside(root, stamp string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := os.Rename(root, dest); err != nil {
+	if err := copyTree(root, dest); err != nil {
+		_ = os.RemoveAll(dest)
 		return "", err
 	}
 	return dest, nil
+}
+
+func copyTree(src, dest string) error {
+	info, err := os.Lstat(src)
+	if err != nil {
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return copySymlink(src, dest)
+	}
+	if !info.IsDir() {
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			return err
+		}
+		return copyFile(src, dest)
+	}
+	if err := os.MkdirAll(dest, info.Mode().Perm()); err != nil {
+		return err
+	}
+	return filepath.WalkDir(src, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, path)
+		if err != nil {
+			return err
+		}
+		if rel == "." {
+			return nil
+		}
+		out := filepath.Join(dest, rel)
+		if d.Type()&os.ModeSymlink != 0 {
+			if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+				return err
+			}
+			return copySymlink(path, out)
+		}
+		if d.IsDir() {
+			st, err := d.Info()
+			if err != nil {
+				return err
+			}
+			return os.MkdirAll(out, st.Mode().Perm())
+		}
+		if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+			return err
+		}
+		return copyFile(path, out)
+	})
 }
 
 // uniqueSibling returns parent/<base>.<kind> or with -2, -3 suffixes when taken.
