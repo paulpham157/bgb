@@ -59,7 +59,7 @@ Defaults:
   backup without flags → preset auto (prefer ~/.grok, else ~/.cursor)
   backup copies symlink targets as real files; use --preserve-symlinks to keep links
   restore without --profile/--preset → profiles listed in the archive MANIFEST.json
-  restore renames each existing root to <name>.bak-<stamp> first; --no-bak overlays in place
+  restore copies each existing root to <name>.bak-<stamp>, then overlays included paths; --no-bak skips the copy
 
 Run "bgb backup -h" or "bgb restore -h" for flag details.
 `)
@@ -150,7 +150,7 @@ func cmdRestore(args []string) error {
 	fs.SetOutput(os.Stderr)
 	var cf commonFlags
 	cf.bind(fs)
-	noBak := fs.Bool("no-bak", false, "overlay into existing roots without renaming them to .bak-<stamp>")
+	noBak := fs.Bool("no-bak", false, "overlay included paths without copying existing roots to .bak-<stamp>")
 
 	// Accept: restore <archive> [flags]  OR  restore [flags] <archive>
 	src := ""
